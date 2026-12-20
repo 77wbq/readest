@@ -27,7 +27,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          for f in vertical wide next; do
+          for f in opened vertical wide next; do
             if [[ -f "portable-$f.png" ]]; then
               echo "PROOF_$f"
               base64 "portable-$f.png"

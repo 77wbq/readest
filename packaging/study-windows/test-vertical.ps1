@@ -78,7 +78,11 @@ try {
   [void][StudyWindow]::ShowWindow($reader.MainWindowHandle,3)
   $appWindow = [System.Windows.Automation.AutomationElement]::FromHandle($reader.MainWindowHandle)
   [void](Get-ReaderElements)
-  Start-Sleep -Seconds 4
+  for ($i=0;$i -lt 45;$i++) {
+    Start-Sleep -Seconds 1
+    if ((Get-ReaderElements | Where-Object { $_.Current.Name -eq 'Selection chat' })) { break }
+  }
+  Start-Sleep -Seconds 2
   Save-ReaderFrame 'opened'
   Get-ReaderElements | ForEach-Object { if ($_.Current.Name) { $_.Current.LocalizedControlType + ' ' + $_.Current.Name } } | Select-Object -First 100
   Invoke-ReaderAction 'Selection chat'

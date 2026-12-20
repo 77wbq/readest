@@ -1,0 +1,47 @@
+name: Readest Study v1 distribution
+on:
+  push:
+    branches: [publish/study-v1]
+    paths:
+      - .github/workflows/publish-study-v1.yml
+permissions:
+  actions: read
+  contents: write
+concurrency: readest-study-v1-publication
+jobs:
+  distribution:
+    if: github.repository == '77wbq/readest' && github.actor == '77wbq'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_REPO: 77wbq/readest
+      READER_REV: 7b08a600af9a4bc9f144f86cfc3c54ce9acdcd56
+      TAG: v1.0.0
+    steps:
+      - name: Check version availability and import only the generated demo screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO" --jq '[.full_name,.visibility,.permissions.push]'
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref'
+          gh api "repos/$GH_REPO/releases?per_page=5" --jq '.[] | [.tag_name,.draft]'
+          for id in 17359187561 17359469495; do
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          echo '18ed62e91a68bde0f38849852e274d37d96b1aea2262eb5f3918c40233ade278  17359187561.zip' | sha256sum -c -
+          echo '179f7a4deb4782ddfb5a3f37dee5fc89dc035211fd381c7e42eb0f0ed488569a  17359469495.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import base64, json, os, subprocess, zipfile
+          from io import BytesIO
+          import struct
+          for archive, name in [('17359187561.zip','zh-CN.png'),('17359469495.zip','portable-selection.png')]:
+              with zipfile.ZipFile(archive) as f:
+                  [p] = [i for i in f.namelist() if i.split('/')[-1]==name]
+                  data = f.read(p)
+              print(name, struct.unpack('>II',data[16:24]),len(data))
+              assert data[1:4] == b'PNG' and 5000 < len(data) < 4000000
+              payload = json.dumps({'encoding':'base64','content':base64.b64encode(data).decode()})
+              sha = subprocess.check_output(['gh','api','repos/'+os.environ['GH_REPO']+'/git/blobs','--input','-','--jq','.sha'],input=payload,text=True)
+              print('DEMO',name,sha.strip())
+          PY

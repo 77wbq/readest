@@ -6,6 +6,7 @@ interface Segment {
   node: Text;
   /** Offset of this node's text within the concatenated model string. */
   start: number;
+  from: number;
 }
 
 export interface SectionTextModel {
@@ -30,7 +31,11 @@ const isEligible = (node: Text): boolean => {
 };
 
 /** Concatenate eligible text nodes and remember each node's slice offset. */
-export const buildSectionTextModel = (doc: Document, separateNodes = false): SectionTextModel => {
+export const buildSectionTextModel = (
+  doc: Document,
+  separateNodes = false,
+  visible?: Range,
+): SectionTextModel => {
   const root = doc.body ?? doc.documentElement;
   const segments: Segment[] = [];
   let text = '';
@@ -39,13 +44,30 @@ export const buildSectionTextModel = (doc: Document, separateNodes = false): Sec
       acceptNode: (n) =>
         isEligible(n as Text) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
     });
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    // Start at the paginator's boundary, even in a single multi-page text node.
+    // Never walk from the beginning of the chapter to find the current page.
+    let first: Node | null = null;
+    if (visible) {
+      const start = visible.startContainer;
+      walker.currentNode = start;
+      if (start.nodeType === Node.TEXT_NODE) {
+        if (isEligible(start as Text)) first = start;
+      } else if (visible.startOffset) {
+        let last = start.childNodes[visible.startOffset - 1]!;
+        while (last.lastChild) last = last.lastChild;
+        walker.currentNode = last;
+      }
+    }
+    for (let n = first ?? walker.nextNode(); n; n = walker.nextNode()) {
       const t = n as Text;
-      const data = t.data;
+      if (visible && !visible.intersectsNode(t)) break;
+      const from = t === visible?.startContainer ? visible.startOffset : 0;
+      const end = t === visible?.endContainer ? visible.endOffset : t.length;
+      const data = t.substringData(from, end - from);
       if (!data) continue;
       // Morphology must not join the end of a heading to the next paragraph.
       if (separateNodes && text) text += '\n';
-      segments.push({ node: t, start: text.length });
+      segments.push({ node: t, start: text.length, from });
       text += data;
     }
   }
@@ -62,7 +84,7 @@ export const buildSectionTextModel = (doc: Document, separateNodes = false): Sec
         lo = mid + 1;
       }
     }
-    return { node: seg.node, offset: offset - seg.start };
+    return { node: seg.node, offset: seg.from + offset - seg.start };
   };
   // Locate the last character, not the exclusive end: a word ending where its
   // text node ends (`<i>word</i>`, `word<sup>`) would resolve into the next node.
@@ -84,7 +106,8 @@ export const applyGlosses = (
   doc: Document,
   model: SectionTextModel,
   occurrences: GlossOccurrence[],
-): void => {
+): HTMLElement[] => {
+  const inserted: HTMLElement[] = [];
   const sorted = [...occurrences].sort((a, b) => b.start - a.start);
   // One Range for every hint: the browser updates each live Range on every
   // change to the document until it is collected, so a Range per hint made
@@ -103,10 +126,12 @@ export const applyGlosses = (
       ruby.appendChild(word);
       ruby.appendChild(rt);
       range.insertNode(ruby);
+      inserted.push(ruby);
     } catch {
       // Range became invalid (concurrent mutation); skip this one.
     }
   }
+  return inserted;
 };
 
 /** Whether the section shows any hints. */
@@ -118,17 +143,20 @@ export const hasGlosses = (doc: Document) => !!doc.querySelector(`ruby.${GLOSS_C
  * the join: this runs for every loaded section after each section load, Word
  * Lens on or off. Returns whether any gloss was removed.
  */
-export const clearGlosses = (doc: Document, joinText = false): boolean => {
-  const rubies = doc.querySelectorAll(`ruby.${GLOSS_CLASS}`);
+export const clearGlosses = (doc: Document, joinText = false, page?: HTMLElement[]): boolean => {
+  const rubies = page ?? doc.querySelectorAll(`ruby.${GLOSS_CLASS}`);
+  const parents = new Set<Node>();
   if (!rubies.length && !joinText) return false;
   rubies.forEach((ruby) => {
     ruby.querySelectorAll('rt').forEach((rt) => rt.remove());
     const parent = ruby.parentNode;
     if (!parent) return;
+    if (page) parents.add(parent);
     while (ruby.firstChild) parent.insertBefore(ruby.firstChild, ruby);
     parent.removeChild(ruby);
   });
-  (doc.body ?? doc.documentElement)?.normalize();
+  if (page) parents.forEach((parent) => parent.normalize());
+  else (doc.body ?? doc.documentElement)?.normalize();
   return rubies.length > 0;
 };
 

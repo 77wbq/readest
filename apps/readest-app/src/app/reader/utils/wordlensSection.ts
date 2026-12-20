@@ -60,6 +60,10 @@ interface RefreshContext {
    */
   onGlossesChanged?: () => void;
   onFuriganaError?: () => void;
+  /** The paginator's current screen. Other loaded sections must stay plain. */
+  visibleRange?: Range | null;
+  pageKey?: string;
+  isCurrentPage?: () => boolean;
   /**
    * Runs each change to a section's hints. The reader passes one that keeps
    * the text in view in place: hints change the height of their lines.
@@ -101,6 +105,72 @@ const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
     [...(ctx.vocabulary?.mastered ?? [])],
   ]);
 
+const annotatedPage = new WeakMap<Document, { key?: string; rubies: HTMLElement[] }>();
+
+// Keep only text and readings for a few recent screens, never book nodes.
+// A redraw during dictionary startup shares the in-flight request.
+const recentPages = new WeakMap<Document, Map<string, ReturnType<typeof readJapanese>>>();
+const pageReadings = (doc: Document, text: string) => {
+  let cache = recentPages.get(doc);
+  if (!cache) {
+    cache = new Map();
+    recentPages.set(doc, cache);
+  }
+  const hit = cache.get(text);
+  if (hit) return hit;
+  const result = readJapanese(text);
+  cache.set(text, result);
+  if (cache.size > 4) cache.delete(cache.keys().next().value!);
+  void result.catch(() => cache.delete(text));
+  return result;
+};
+
+const retirePage = (doc: Document, range?: Range) => {
+  const page = annotatedPage.get(doc);
+  if (!page) return false;
+  annotatedPage.delete(doc);
+  // A scrolled page can overlap the previous one. Keep a boundary inside a
+  // generated word anchored to that word when its wrapper is unwrapped.
+  if (range) {
+    const enclosing = (node: Node) =>
+      (node.nodeType === 1 ? node as Element : node.parentElement)?.closest('ruby.wl-gloss');
+    const start = enclosing(range.startContainer);
+    const end = enclosing(range.endContainer);
+    if (start) range.setStartBefore(start);
+    if (end) range.setEndAfter(end);
+  }
+  return clearGlosses(doc, false, page.rubies);
+};
+
+const refreshPage = async (doc: Document, ctx: RefreshContext, generation: number) => {
+  const current = () => refreshGen.get(doc) === generation && (ctx.isCurrentPage?.() ?? true);
+  if (!current()) return;
+  const visible = ctx.visibleRange;
+  if (!visible || visible.collapsed || visible.startContainer.ownerDocument !== doc ||
+      !doc.body?.contains(visible.commonAncestorContainer)) {
+    if (retirePage(doc)) ctx.onGlossesChanged?.();
+    return;
+  }
+  const shown = annotatedPage.get(doc);
+  if (ctx.pageKey && shown?.key === ctx.pageKey && shown.rubies.every((el) => el.isConnected)) return;
+  const range = visible.cloneRange();
+  const removed = retirePage(doc, range);
+  const model = buildSectionTextModel(doc, true, range);
+  if (removed) ctx.onGlossesChanged?.();
+  if (!model.text) return;
+  const hints = await pageReadings(doc, model.text);
+  if (!current()) return;
+  whenSelectionClears(doc, () => {
+    if (!current() || !doc.body?.contains(range.commonAncestorContainer)) return;
+    const latest = buildSectionTextModel(doc, true, range);
+    if (latest.text !== model.text) return;
+    const rubies = applyGlosses(doc, latest, hints);
+    for (const ruby of rubies) ruby.setAttribute('data-furigana', '');
+    annotatedPage.set(doc, { key: ctx.pageKey, rubies });
+    if (rubies.length) ctx.onGlossesChanged?.();
+  });
+};
+
 /** Re-render glosses for one section doc. Clears first, then injects if enabled. */
 export const refreshSectionGlosses = async (
   doc: Document,
@@ -122,6 +192,17 @@ export const refreshSectionGlosses = async (
       });
       return;
     }
+    if (viewSettings.showFurigana) {
+      if (drawnWith.delete(doc) && hasGlosses(doc)) {
+        const clear = () => clearGlosses(doc);
+        if (ctx.keepPosition) ctx.keepPosition(doc, clear);
+        else clear();
+        ctx.onGlossesChanged?.();
+      }
+      await refreshPage(doc, ctx, myGen);
+      return;
+    }
+    if (retirePage(doc)) ctx.onGlossesChanged?.();
     const source = toWordLensSource(ctx.bookLang);
     const hintTag = viewSettings.wordLensHintLang || ctx.appLang;
     const hint = hintTag.toLowerCase().split('-')[0] || '';
@@ -132,11 +213,7 @@ export const refreshSectionGlosses = async (
       });
     const drawn = drawnWith.get(doc);
     const inputs = drawInputs(viewSettings, ctx);
-    if (viewSettings.showFurigana && drawn?.inputs === inputs &&
-        drawn.text === sectionText(doc) && drawn.warichu === doc.querySelector('.warichu-head')) {
-      return;
-    }
-    if (!viewSettings.showFurigana && viewSettings.wordLensEnabled && source && drawn?.inputs === inputs) {
+    if (viewSettings.wordLensEnabled && source && drawn?.inputs === inputs) {
       // The pack can change while the settings don't: a download that failed
       // succeeds, a pack is downloaded in another window or deleted here. The
       // text is compared after the pack loads, which may take a while.
@@ -165,25 +242,6 @@ export const refreshSectionGlosses = async (
     if (hasGlosses(doc)) keep(doc, clear);
     else clear();
     if (cleared) ctx.onGlossesChanged?.();
-    if (viewSettings.showFurigana) {
-      const text = buildSectionTextModel(doc, true).text;
-      const hints = await readJapanese(text);
-      if (refreshGen.get(doc) !== myGen) return;
-      whenSelectionClears(doc, () => {
-        if (refreshGen.get(doc) !== myGen) return;
-        const model = buildSectionTextModel(doc, true);
-        if (model.text !== text) {
-          void refreshSectionGlosses(doc, viewSettings, ctx);
-          return;
-        }
-        if (hints.length) keep(doc, () => applyGlosses(doc, model, hints));
-        drawnWith.set(doc, {
-          inputs, index: null, warichu: doc.querySelector('.warichu-head'), text: sectionText(doc),
-        });
-        if (hints.length) ctx.onGlossesChanged?.();
-      });
-      return;
-    }
     if (!viewSettings.wordLensEnabled) return;
     if (!source || !canTokenizeSource(source)) return;
     // Same-language packs (e.g. en-en monolingual) are allowed; availability is
@@ -234,7 +292,7 @@ export const refreshSectionGlosses = async (
       }
     });
   } catch (err) {
-    if (viewSettings.showFurigana) ctx.onFuriganaError?.();
+    if (viewSettings.showFurigana && (ctx.isCurrentPage?.() ?? true)) ctx.onFuriganaError?.();
     console.warn('[wordlens] refresh failed', err);
   }
 };

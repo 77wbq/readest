@@ -1306,6 +1306,27 @@ const getRubyStyles = (viewSettings: ViewSettings) => {
       content: '';
     }
   }
+  /* Page-local readings must not increase the height of a previous page
+     or shift the next page when they are retired. Logical insets work in
+     vertical Japanese too. Keep native ruby and Word Lens unchanged. */
+  ruby.wl-gloss[data-furigana] {
+    display: inline !important;
+    position: relative !important;
+  }
+  ruby.wl-gloss[data-furigana] > rt {
+    position: absolute !important;
+    display: block !important;
+    pointer-events: none;
+    inset-block-end: 100%;
+    inset-inline-start: 0;
+    inline-size: 100%;
+    white-space: nowrap;
+    line-height: 1;
+    font-size: .48em;
+    letter-spacing: normal;
+    text-indent: 0;
+    text-align: center;
+  }
   ruby.wl-gloss > rt {
     font-size: ${fontSize}em;
     line-height: 1.1;

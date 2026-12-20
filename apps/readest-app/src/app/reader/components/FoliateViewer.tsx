@@ -924,6 +924,42 @@ const FoliateViewer: React.FC<{
     };
   };
 
+  const pageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pageGeneration = useRef(0);
+  const cancelPage = useCallback(() => {
+    pageGeneration.current++;
+    if (pageTimer.current !== null) clearTimeout(pageTimer.current);
+    pageTimer.current = null;
+  }, []);
+  useEffect(() => cancelPage, [cancelPage]);
+
+  // A flick can emit many relocations, including for intermediate screens.
+  // Wait until it settles. The renderer has already measured the visible text.
+  const queueFurigana = () => {
+    cancelPage();
+    const generation = pageGeneration.current;
+    pageTimer.current = setTimeout(() => {
+      pageTimer.current = null;
+      const view = viewRef.current;
+      const vs = getViewSettings(bookKey);
+      if (!view?.renderer || !vs?.showFurigana || !appService ||
+          bookDoc.rendition?.layout === 'pre-paginated') return;
+      const { renderer, lastLocation } = view;
+      const visible = lastLocation?.range;
+      const ctx = {
+        ...buildWordLensCtx(getBookData(bookKey)?.book?.primaryLanguage),
+        visibleRange: visible,
+        pageKey: [lastLocation?.cfi, renderer.containerPosition, renderer.clientWidth,
+          renderer.clientHeight].join(':'),
+        isCurrentPage: () => generation === pageGeneration.current && view === viewRef.current &&
+          !!getViewSettings(bookKey)?.showFurigana,
+      };
+      for (const { doc } of renderer.getContents()) {
+        if (doc) void refreshSectionGlosses(doc, vs, ctx);
+      }
+    }, 60);
+  };
+
   const navigateStartHandler = useCallback(() => {
     if (navSpinnerTimerRef.current) clearTimeout(navSpinnerTimerRef.current);
     // Delay so instant same-section jumps don't flash the spinner.
@@ -956,15 +992,17 @@ const FoliateViewer: React.FC<{
         } else if (hasExisting) {
           relayoutWarichu(doc);
         }
-        if (vs && appService && !isFixedLayout) {
+        if (vs && appService && !isFixedLayout && !vs.showFurigana) {
           void refreshSectionGlosses(doc, vs, buildWordLensCtx(bookLang));
         }
       }
     }
+    if (vs?.showFurigana) queueFurigana();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const docRelocateHandler = (event: Event) => {
+    if (getViewSettings(bookKey)?.showFurigana) queueFurigana();
     const detail = (event as CustomEvent).detail;
     if (detail.reason !== 'scroll' && detail.reason !== 'page') return;
 
@@ -1597,6 +1635,11 @@ const FoliateViewer: React.FC<{
     // A settings change is the moment a fresh download may start; let the
     // one-time "Downloading…" toast fire again for it.
     wordLensToastShownRef.current = false;
+    if (vs.showFurigana) {
+      queueFurigana();
+      return;
+    }
+    cancelPage();
     for (const { doc } of contents) {
       if (!doc) continue;
       whenSelectionClears(doc, () => {

@@ -85,21 +85,20 @@ try {
   Start-Sleep -Seconds 2
   Save-ReaderFrame 'opened'
   Get-ReaderElements | ForEach-Object { if ($_.Current.Name) { $_.Current.LocalizedControlType + ' ' + $_.Current.Name } } | Select-Object -First 100
-  Invoke-ReaderAction 'Selection chat'
-  Invoke-ReaderAction 'Show furigana'
-  Start-Sleep -Seconds 4
+  Invoke-ReaderAction 'Furigana'
+  Start-Sleep -Seconds 5
   Save-ReaderFrame 'vertical'
   $names = (Get-ReaderElements | ForEach-Object { $_.Current.Name }) -join '|'
   $count = [regex]::Matches($names, '\|学校\|').Count
   Write-Output "WINDOWS_HINTS number of annotated school tokens in the chapter: $count"
   if ($count -lt 1 -or $count -gt 60) { throw 'Expected page-local readings' }
-  if (!$names.Contains('Hide furigana')) { throw 'No active switch' }
+
   # Chromium omits rt elements from its accessibility tree (including the
   # publisher's original ruby). The base words become separate text nodes.
   if (!$names.Contains('がっこう') -and !($names.Contains('|学校|') -and $names.Contains('|待|'))) {
     throw 'The words were not wrapped in ruby.'
   }
-  Write-Output 'Packaged dictionary split ruby bases and the Selection chat tab opened.'
+  Write-Output 'Packaged dictionary split ruby bases in vertical writing.'
   $words = Get-ReaderElements | Where-Object { $_.Current.LocalizedControlType -eq 'text' }
   $first = ($words | Where-Object { $_.Current.Name -eq '学校' } | Select-Object -First 1).Current.BoundingRectangle
   $last = ($words | Where-Object { $_.Current.Name -eq 'つ。' } | Select-Object -First 1).Current.BoundingRectangle
@@ -108,12 +107,14 @@ try {
     throw 'Vertical Japanese layout not found'
   }
   [void][StudyWindow]::SetForegroundWindow($reader.MainWindowHandle)
-  Invoke-ReaderAction 'Selection chat'
-  Start-Sleep -Seconds 3
-  Save-ReaderFrame 'wide'
   (New-Object -ComObject WScript.Shell).SendKeys('{LEFT}')
   Start-Sleep -Seconds 3
   Save-ReaderFrame 'next'
+  Invoke-ReaderAction 'Selection chat'
+  Start-Sleep -Seconds 3
+  Save-ReaderFrame 'wide'
+  $final = (Get-ReaderElements | ForEach-Object { $_.Current.Name }) -join '|'
+  if (!$final.Contains('Hide furigana') -or !$final.Contains('|学校|')) { throw 'No readings after resizing' }
 } finally {
   if (!$reader.HasExited) { $reader.Kill($true) }
 }

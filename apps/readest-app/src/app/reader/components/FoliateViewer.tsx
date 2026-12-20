@@ -225,6 +225,7 @@ const FoliateViewer: React.FC<{
   const getViewState = useReaderStore((s) => s.getViewState);
   const getProgress = useReaderStore((s) => s.getProgress);
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
+  const showFurigana = useReaderStore((s) => s.getViewSettings(bookKey)?.showFurigana);
   const setViewSettings = useReaderStore((s) => s.setViewSettings);
   const getParallels = useParallelViewStore((s) => s.getParallels);
   const getSectionOffset = useParallelViewStore((s) => s.getSectionOffset);
@@ -1605,7 +1606,7 @@ const FoliateViewer: React.FC<{
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    viewSettings?.showFurigana,
+    showFurigana,
     viewSettings?.wordLensEnabled,
     viewSettings?.wordLensLevel,
     viewSettings?.wordLensHintLang,

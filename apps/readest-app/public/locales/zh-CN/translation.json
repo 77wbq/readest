@@ -3180,5 +3180,6 @@
   "Remove quote": "移除选文",
   "Ask about this passage": "关于这段文字，你想了解什么？",
   "Clear chat": "清空对话",
-  "Send shares this quote, question and up to four previous turns with the selected model.": "发送时会将选文、问题和最多四轮历史对话交给所选模型。"
+  "Send shares this quote, question and up to four previous turns with the selected model.": "发送时会将选文、问题和最多四轮历史对话交给所选模型。",
+  "Choose an endpoint before entering a key. Clear the key to change endpoints.": "先选择或填写 API 地址，再输入密钥。更换地址前请先清空原密钥。"
 }

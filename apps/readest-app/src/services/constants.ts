@@ -666,6 +666,7 @@ export const DEFAULT_ANNOTATOR_CONFIG: AnnotatorConfig = {
 };
 
 export const DEFAULT_WORD_LENS_CONFIG: WordLensConfig = {
+  showFurigana: false,
   wordLensEnabled: false,
   wordLensLevel: 3,
   wordLensHintLang: '',

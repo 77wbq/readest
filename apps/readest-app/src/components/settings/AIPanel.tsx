@@ -136,6 +136,7 @@ const AIPanel: React.FC = () => {
       const newAiSettings: AISettings = { ...currentAiSettings, [key]: value };
       const newSettings = { ...currentSettings, aiSettings: newAiSettings };
 
+      settingsRef.current = newSettings;
       setSettings(newSettings);
       await saveSettings(envConfig, newSettings);
     },
@@ -170,16 +171,30 @@ const AIPanel: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, enabled, ollamaUrl]);
 
+  // A key belongs to one endpoint. Never replay it when a URL is edited.
+  const chooseEndpoint = (url: string) => {
+    if (openrouterKey || url === openrouterUrl) return;
+    setOpenrouterUrl(url);
+    setOpenrouterModel('');
+    setOpenrouterEmbeddingModel('');
+    setOpenrouterModels([]);
+    setOpenrouterModelsError('');
+    setConnectionStatus('idle');
+  };
+
   // ---- OpenRouter: fetch /models list ----
+  const modelRequest = useRef(0);
   const fetchOpenrouterModelList = useCallback(async () => {
     if (!enabled || !openrouterUrl || !openrouterKey) {
       setOpenrouterModels([]);
       return;
     }
+    const current = ++modelRequest.current;
     setOpenrouterFetchingModels(true);
     setOpenrouterModelsError('');
     try {
       const models = await fetchOpenRouterModels(openrouterUrl, openrouterKey);
+      if (current !== modelRequest.current) return;
       // Sort by id for a stable picker. Keep raw entries — UI uses
       // `name || id` so OpenRouter's friendly labels still show up.
       models.sort((a, b) => a.id.localeCompare(b.id));
@@ -188,18 +203,24 @@ const AIPanel: React.FC = () => {
         setOpenrouterModel(models[0]!.id);
       }
     } catch (e) {
+      if (current !== modelRequest.current) return;
       setOpenrouterModels([]);
       setOpenrouterModelsError((e as Error).message || _('Failed to fetch models'));
     } finally {
-      setOpenrouterFetchingModels(false);
+      if (current === modelRequest.current) setOpenrouterFetchingModels(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, openrouterUrl, openrouterKey, openrouterModel]);
 
   useEffect(() => {
-    if (provider === 'openrouter' && enabled && openrouterKey && openrouterUrl) {
-      fetchOpenrouterModelList();
+    modelRequest.current++;
+    setOpenrouterFetchingModels(false);
+    if (provider !== 'openrouter' || !enabled || !openrouterKey || !openrouterUrl) {
+      setOpenrouterModels([]);
+      return;
     }
+    const timer = setTimeout(() => void fetchOpenrouterModelList(), 600);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, enabled, openrouterKey, openrouterUrl]);
 
@@ -613,28 +634,27 @@ const AIPanel: React.FC = () => {
           )}
           className={disabledSection}
         >
-          {/* API key */}
-          <div className='flex flex-col gap-2 pe-4 py-3'>
-            <div className='flex w-full items-center justify-between'>
-              <SettingLabel>{_('API Key')}</SettingLabel>
-              <a
-                href='https://openrouter.ai/keys'
-                target='_blank'
-                rel='noopener noreferrer'
-                className={clsx('link text-xs', !enabled && 'pointer-events-none')}
+          <div className='flex flex-wrap gap-2 py-3 pe-4'>
+            {[
+              { name: 'DeepSeek', url: 'https://api.deepseek.com' },
+              { name: 'OpenAI', url: 'https://api.openai.com/v1' },
+              { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
+              { name: _('Custom'), url: '' },
+            ].map(({ name, url }) => (
+              <button
+                type='button'
+                key={url}
+                className='btn btn-sm eink-bordered'
+                aria-pressed={openrouterUrl === url}
+                disabled={!enabled || !!openrouterKey}
+                onClick={() => chooseEndpoint(url)}
               >
-                {_('Get Key')}
-              </a>
-            </div>
-            <input
-              type='password'
-              className='input input-sm w-full'
-              value={openrouterKey}
-              onChange={(e) => setOpenrouterKey(e.target.value)}
-              placeholder='sk-or-...'
-              disabled={!enabled}
-              autoComplete='off'
-            />
+                {name}
+              </button>
+            ))}
+            <p className='text-base-content/70 w-full text-xs'>
+              {_('Choose an endpoint before entering a key. Clear the key to change endpoints.')}
+            </p>
           </div>
 
           {/* Base URL + refresh */}
@@ -644,7 +664,7 @@ const AIPanel: React.FC = () => {
               <button
                 className='hover:bg-base-200 inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors duration-150'
                 onClick={fetchOpenrouterModelList}
-                disabled={!enabled || openrouterFetchingModels || !openrouterKey}
+                disabled={!enabled || openrouterFetchingModels || !openrouterKey || !openrouterUrl}
                 title={_('Refresh Models')}
                 aria-label={_('Refresh Models')}
               >
@@ -660,9 +680,33 @@ const AIPanel: React.FC = () => {
               dir='ltr'
               className='input input-sm w-full rtl:text-right'
               value={openrouterUrl}
-              onChange={(e) => setOpenrouterUrl(e.target.value)}
+              onChange={(e) => chooseEndpoint(e.target.value.trim())}
               placeholder='https://openrouter.ai/api/v1'
-              disabled={!enabled}
+              disabled={!enabled || !!openrouterKey}
+            />
+          </div>
+
+          {/* API key */}
+          <div className='flex flex-col gap-2 pe-4 py-3'>
+            <div className='flex w-full items-center justify-between'>
+              <SettingLabel>{_('API Key')}</SettingLabel>
+              {openrouterUrl === 'https://openrouter.ai/api/v1' && <a
+                href='https://openrouter.ai/keys'
+                target='_blank'
+                rel='noopener noreferrer'
+                className={clsx('link text-xs', !enabled && 'pointer-events-none')}
+              >
+                {_('Get Key')}
+              </a>}
+            </div>
+            <input
+              type='password'
+              className='input input-sm w-full'
+              value={openrouterKey}
+              onChange={(e) => setOpenrouterKey(e.target.value.trim())}
+              placeholder='••••••••'
+              disabled={!enabled || !openrouterUrl}
+              autoComplete='off'
             />
           </div>
 

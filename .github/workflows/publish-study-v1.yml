@@ -17,31 +17,124 @@ jobs:
       GH_REPO: 77wbq/readest
       READER_REV: 7b08a600af9a4bc9f144f86cfc3c54ce9acdcd56
       TAG: v1.0.0
+      RELEASE_REV: 92f9a16725e45572f934ff39bfc19ed34a3f58b4
+      ZIP: Readest-Study-v1.0.0-Windows-x64.zip
+      SRC: Readest-Study-v1.0.0-source.tar.gz
     steps:
-      - name: Check version availability and import only the generated demo screenshots
+      - name: Check out the tested reader and its submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.RELEASE_REV }}
+          persist-credentials: false
+          submodules: recursive
+          fetch-depth: 4
+      - name: Check source correspondence and prepare developer archive
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_REV"
+          git diff --exit-code "$READER_REV" HEAD -- . ':!READING-STUDY.zh-CN.md' ':!docs/study/' ':!apps/readest-app/e2e/' ':!apps/readest-app/src/__tests__/'
+          git submodule status --recursive
+          git ls-files -z --recurse-submodules | tar -czf "$RUNNER_TEMP/$SRC" --transform='flags=r;s,^,Readest-Study-v1.0.0/,' --null --no-recursion -T -
+          tar tzf "$RUNNER_TEMP/$SRC" > "$RUNNER_TEMP/list"
+          grep -q '/packages/foliate-js/' "$RUNNER_TEMP/list"
+          grep -q '/apps/readest-app/src/app/reader/components/notebook/SelectionChat.tsx' "$RUNNER_TEMP/list"
+      - name: Verify the GitHub build artifact and the Windows-tested executable
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO" --jq '[.full_name,.visibility,.permissions.push]'
-          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref'
-          gh api "repos/$GH_REPO/releases?per_page=5" --jq '.[] | [.tag_name,.draft]'
-          for id in 17359187561 17359469495; do
-            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$id.zip"
+          gh api "repos/$GH_REPO/actions/artifacts/17359706370/zip" > "$RUNNER_TEMP/portable.zip"
+          cd "$RUNNER_TEMP"
+          echo '111d2fed6b34825a468bcec0b0d95f3dad7ea5b8a647fd0a0e8e7046ef073b87  portable.zip' | sha256sum -c -
+          mkdir -p package/licenses package/docs/study
+          unzip -p portable.zip readest.exe > package/readest.exe
+          echo 'e13fc1bd88fde561a975d09bddc7e1812d09bae93dc0972a9f1d539fe1aa03cb  package/readest.exe' | sha256sum -c -
+      - name: Include the guide and redistribution notices
+        run: |
+          set -euo pipefail
+          cp LICENSE READING-STUDY.zh-CN.md "$RUNNER_TEMP/package/"
+          cp docs/study/*.png "$RUNNER_TEMP/package/docs/study/"
+          cp README.md "$RUNNER_TEMP/package/licenses/Readest.md"
+          cd "$RUNNER_TEMP"
+          for n in LICENSE-2.0.txt NOTICE.md; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/takuyaa/kuromoji.js/71ea8473bd119546977f22c61e4d52da28ac30a6/$n" -o "package/licenses/Kuromoji-$n"
+            test -s "package/licenses/Kuromoji-$n"
           done
-          echo '18ed62e91a68bde0f38849852e274d37d96b1aea2262eb5f3918c40233ade278  17359187561.zip' | sha256sum -c -
-          echo '179f7a4deb4782ddfb5a3f37dee5fc89dc035211fd381c7e42eb0f0ed488569a  17359469495.zip' | sha256sum -c -
+          cat > package/START-HERE.txt <<'TEXT'
+          Readest AI 日语阅读增强版 v1.0.0  |  Windows x64  |  2026-12-20
+
+          完整解压文件夹，双击 readest.exe，导入日文 EPUB。
+          阅读页顶部点「假名」即可离线注音。取消选区后可查看排版变化。
+          点「AI」固定右栏，在「设置服务商和模型」中填写自己的 API Key。
+          选中原文，再输入问题。按 Ctrl + Enter 发送。
+          不要分享使用过的程序目录。请转发原始下载链接。
+          https://github.com/77wbq/readest/releases/tag/v1.0.0
+
+          基于 Readest 0.12.26，由 77wbq 添加选文对话、模型预设与离线日语注音。
+          非官方、未签名的个人构建。许可及第三方声明见 LICENSE 与 licenses 目录。
+          中文说明见 READING-STUDY.zh-CN.md。源代码及构建方法可从上述发布页获取。
+          TEXT
+          (cd package && zip -X -q -r "../$ZIP" .)
+          unzip -tq "$ZIP"
+          sha256sum "$ZIP" "$SRC" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cat > release.md <<'NOTES'
+          **[下载 Windows x64 便携版（ZIP）](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64.zip)**　·　[图文使用说明](https://github.com/77wbq/readest/blob/92f9a16725e45572f934ff39bfc19ed34a3f58b4/READING-STUDY.zh-CN.md)
+
+          读日文 EPUB 时，点「假名」就能在汉字上方看到读音。划选「学校の前で待つ。」后，右侧会引用原句，假名不会混进引用。你可以接着问「这里的で表示什么？」。
+
+          ![日文阅读示例与右侧选文对话](https://raw.githubusercontent.com/77wbq/readest/92f9a16725e45572f934ff39bfc19ed34a3f58b4/docs/study/zh-CN.png)
+
+          ### 第一次使用
+
+          1. 完整解压 ZIP 到一个独立的可写文件夹，双击 `readest.exe`。这是未签名的 Windows x64 便携版，请保留原版软件。
+          2. 打开日文 EPUB，在顶部点「AI」固定右栏，点「假名」开关注音。注音离线运行，无需密钥。专名和多音词可能有误，图片与固定版式不支持自动注音。
+          3. 在右侧点「设置服务商和模型」，开启 AI 助手。可选 DeepSeek、OpenAI、OpenRouter、自定义 OpenAI 兼容接口或 Ollama。云服务请自备 API Key，费用由所选服务商决定。
+          4. 选中文字，输入问题或点击常用问题。按 Ctrl + Enter 发送。仅划选不会提交给问答模型，发送会带上引用、问题和至多四轮历史对话。
+
+          如需分享，请直接转发本页，避免分享使用过的便携目录。里面可能有个人书籍、设置和密钥。
+
+          ### 版本与源码
+
+          77wbq 基于 [Readest 0.12.26](https://github.com/readest/readest) 制作的非官方增强版。v1.0.0 是本分支的首个发行版本，应用内沿用上游版本号。[程序构建提交](https://github.com/77wbq/readest/tree/7b08a600af9a4bc9f144f86cfc3c54ce9acdcd56) · [Windows 实测](https://github.com/77wbq/readest/actions/runs/50611282029) · [AGPL-3.0-or-later](https://github.com/77wbq/readest/blob/7b08a600af9a4bc9f144f86cfc3c54ce9acdcd56/LICENSE)
+
+          普通用户下载顶部的 ZIP 即可。下方的 `Readest-Study-v1.0.0-source.tar.gz` 供开发者使用，包含子模块。校验值见 `SHA256SUMS.txt`。
+          NOTES
+      - name: Publish the new v1.0.0 release only after verifying all draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref=="refs/tags/v1.0.0") | .ref')"
+          test -z "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name=="v1.0.0") | .id')"
+          gh release create "$TAG" --draft --target "$RELEASE_REV" --title 'Readest AI 日语阅读增强版 v1.0.0 · Windows x64' --notes-file release.md "$ZIP" "$SRC" SHA256SUMS.txt
+          gh release view "$TAG" --json isDraft,targetCommitish,assets > draft.json
           python3 - <<'PY'
-          import base64, json, os, subprocess, zipfile
-          from io import BytesIO
-          import struct
-          for archive, name in [('17359187561.zip','zh-CN.png'),('17359469495.zip','portable-selection.png')]:
-              with zipfile.ZipFile(archive) as f:
-                  [p] = [i for i in f.namelist() if i.split('/')[-1]==name]
-                  data = f.read(p)
-              print(name, struct.unpack('>II',data[16:24]),len(data))
-              assert data[1:4] == b'PNG' and 5000 < len(data) < 4000000
-              payload = json.dumps({'encoding':'base64','content':base64.b64encode(data).decode()})
-              sha = subprocess.check_output(['gh','api','repos/'+os.environ['GH_REPO']+'/git/blobs','--input','-','--jq','.sha'],input=payload,text=True)
-              print('DEMO',name,sha.strip())
+          import os, json, hashlib
+          draft=json.load(open('draft.json'))
+          assert draft['isDraft'] and draft['targetCommitish']==os.environ['RELEASE_REV']
+          assets={item['name']:item for item in draft['assets']}
+          assert set(assets)=={os.environ['ZIP'],os.environ['SRC'],'SHA256SUMS.txt'}
+          for name,item in assets.items():
+              assert item['size']==os.path.getsize(name) and item['state'].lower()=='uploaded'
+              if item.get('digest'):
+                  with open(name,'rb') as f:
+                      assert item['digest']=='sha256:'+hashlib.file_digest(f,'sha256').hexdigest()
           PY
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json url,isDraft,assets
+      - name: Check public download without GitHub credentials
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir check && cd check
+          base="https://github.com/$GH_REPO/releases/download/$TAG"
+          curl -fsSL --retry 5 --retry-all-errors "$base/$ZIP" -o "$ZIP"
+          curl -fsSL --retry 5 --retry-all-errors "$base/SHA256SUMS.txt" -o SHA256SUMS.txt
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          cmp "../$ZIP" "$ZIP"
+          curl -fsSL --retry 3 --retry-all-errors "https://github.com/$GH_REPO/releases/tag/$TAG" -o public.html
+          grep -q "$ZIP" public.html
+          echo "Verified public release $base/$ZIP"

@@ -1,4 +1,30 @@
 <div align="center">
+
+# Readest AI 日语阅读增强版
+
+**在日文原书里看假名，划选一句就能提问。**
+
+[**下载 Windows x64 便携版**](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64.zip)　·　[版本说明](https://github.com/77wbq/readest/releases/tag/v1.0.0)　·　[中文使用指南](https://github.com/77wbq/readest/blob/v1.0.0/READING-STUDY.zh-CN.md)　·　[增强版源码](https://github.com/77wbq/readest/tree/v1.0.0)
+
+</div>
+
+解压后打开 `readest.exe`，导入一本日文 EPUB。在阅读页顶部点 **假名**，汉字上方就会显示平假名。点 **AI** 固定右侧对话栏，选中「学校の前で待つ。」就可以问「这里的で表示什么？」。换一段原文，写到一半的问题会保留。
+
+[![日语 EPUB 阅读界面，正文显示假名，选中的原句自动进入右侧对话栏](https://raw.githubusercontent.com/77wbq/readest/92f9a16725e45572f934ff39bfc19ed34a3f58b4/docs/study/zh-CN.png)](https://github.com/77wbq/readest/blob/v1.0.0/READING-STUDY.zh-CN.md)
+
+- **离线注音**　使用内置词典，保留原书已有的假名。适合可重排的日文 EPUB，专名和多音词可能读错。
+- **选文问答**　打开右栏的设置，选择 DeepSeek、OpenAI、OpenRouter、其他 OpenAI 兼容接口或 Ollama。云服务需要自己的 API Key。点击发送时会提交选文、问题和至多四轮历史对话。
+- **分享给朋友**　复制[公开下载页](https://github.com/77wbq/readest/releases/tag/v1.0.0)即可。请勿转发已经使用过的便携目录，以免带上书籍或个人设置。
+
+> 这是 77wbq 基于 [Readest](https://github.com/readest/readest) 0.12.26 制作的非官方分支，采用 AGPL-3.0-or-later 许可。增强版 v1.0.0 提供未签名的 Windows x64 便携包，应用内保留上游版本号。最新开发代码位于 [feat/selection-study](https://github.com/77wbq/readest/tree/feat/selection-study)。
+
+---
+
+## 上游 Readest 项目介绍
+
+以下是上游项目的原始说明。下方官网和应用商店提供原版，日语增强版请使用本页顶部的下载链接。
+
+<div align="center">
   <a href="https://readest.com?utm_source=github&utm_medium=referral&utm_campaign=readme" target="_blank">
     <img src="https://github.com/readest/readest/blob/main/apps/readest-app/src-tauri/icons/icon.png?raw=true" alt="Readest Logo" width="20%" />
   </a>

@@ -113,12 +113,22 @@ try {
     throw 'No clean selection in chat'
   }
   Write-Output 'A physical drag placed the original sentence in chat without ruby text.'
-  [void][StudyWindow]::SetCursorPos($end+15,$y)
-  [StudyWindow]::mouse_event(2,0,0,0,0)
-  [StudyWindow]::mouse_event(4,0,0,0,0)
-  Start-Sleep -Milliseconds 600
+  # Dismiss the selection popover, then click inside the page to collapse
+  # the DOM range. The reader defers layout changes for active selections.
+  (New-Object -ComObject WScript.Shell).SendKeys('{ESC}')
+  Start-Sleep -Milliseconds 500
   Invoke-ReaderAction 'Hide furigana'
-  $texts = (Get-ReaderElements | ForEach-Object { $_.Current.Name })
+  foreach ($x in @(($start+42), ($start+25), ($start+53))) {
+    [void][StudyWindow]::SetCursorPos($x,$y)
+    Start-Sleep -Milliseconds 200
+    [StudyWindow]::mouse_event(2,0,0,0,0)
+    Start-Sleep -Milliseconds 100
+    [StudyWindow]::mouse_event(4,0,0,0,0)
+    Start-Sleep -Seconds 1
+    $texts = (Get-ReaderElements | ForEach-Object { $_.Current.Name })
+    if ($texts -notcontains '学校' -and $texts -contains '学校の前で待つ。') { break }
+  }
+  Write-Output (($texts -join '|') -split 'Book Content')[-1]
   if ($texts -contains '学校' -or $texts -notcontains '学校の前で待つ。') { throw 'Did not restore plain text' }
   Write-Output 'Plain text restored.'
 } finally {

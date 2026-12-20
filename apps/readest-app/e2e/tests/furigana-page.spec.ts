@@ -163,6 +163,42 @@ for (const mode of ['vertical', 'scrolled', 'horizontal'] as const) {
     await panel.getByRole('button', {name:'Show furigana'}).click();
     await expect(first).toHaveText('がっこう');
     await expect.poll(() => hints.count()).toBeGreaterThan(0);
+    const textBounds = () => reader.foliateView.evaluate(el => {
+      const range = (el as HTMLElement & { lastLocation?: { range?: Range } }).lastLocation?.range;
+      const doc = range?.startContainer.ownerDocument;
+      const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+      const p = doc?.getElementById('huge');
+      if (!doc || !frame || !p) throw Error('Missing reader page');
+      const box = el.getBoundingClientRect();
+      const walker = doc.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      const r = doc.createRange();
+      let offset = 0;
+      let first = -1;
+      let last = -1;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement?.closest('rt')) continue;
+        const text = n as Text;
+        r.selectNodeContents(n);
+        const visible = (pos: DOMRect) => {
+          const x = frame.left + pos.left + pos.width / 2;
+          const y = frame.top + pos.top + pos.height / 2;
+          return x > box.left && x < box.right && y > box.top && y < box.bottom;
+        };
+        if (Array.from(r.getClientRects()).some(visible)) {
+          for (let i=0; i<text.length; i++) {
+            r.setStart(text,i);
+            r.setEnd(text,i+1);
+            if (visible(r.getBoundingClientRect())) {
+              if (first < 0) first = offset+i;
+              last = offset+i;
+            } else if (first >= 0) return { first, last };
+          }
+        }
+        offset += text.length;
+      }
+      return { first, last };
+    });
+    const initial = await textBounds();
     const count = await hints.count();
     console.log('PAGE_MODE', mode, 'visible', count);
     expect(count).toBeLessThan(800);
@@ -173,6 +209,9 @@ for (const mode of ['vertical', 'scrolled', 'horizontal'] as const) {
     await expect.poll(() => hints.count()).toBeGreaterThan(0);
     expect(await hints.count()).toBeLessThan(800);
     await inspectReadings(hints, mode === 'vertical', mode + '-next');
+    const following = await textBounds();
+    console.log('PAGE_SEAM', mode, JSON.stringify({ initial, following }));
+    if (mode !== 'scrolled') expect.soft(following.first).toBe(initial.last + 1);
     await page.screenshot({path: info.outputPath(mode + '-second.png')});
     if (mode === 'vertical') {
       await page.setViewportSize({ width: 2048, height: 1218 });

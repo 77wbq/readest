@@ -101,6 +101,41 @@ const selectOccurrence = (range: Range, model: SectionTextModel, occ: GlossOccur
   return true;
 };
 
+/**
+ * Measure only the visible words, before the first DOM write. A group ruby
+ * normally moves the entire word to the next line. If the unannotated text
+ * already breaks inside it, let the reading follow the same line boundary
+ * instead of moving all subsequent characters past the page break.
+ */
+export function fitPageReadings(
+  doc: Document,
+  model: SectionTextModel,
+  readings: GlossOccurrence[],
+): GlossOccurrence[] {
+  const range = doc.createRange();
+  if (!range.getClientRects) return readings;
+  return readings.flatMap((item) => {
+    const { word, gloss, start } = item;
+    if (word.length < 2 || gloss.length < 2 || !selectOccurrence(range, model, item)) return [item];
+    if (range.getClientRects().length < 2) return [item];
+
+    // Find the first character on the second line. Keep surrogate pairs intact.
+    let cut = 0;
+    for (const char of word) {
+      range.setEnd(range.startContainer, range.startOffset + cut + char.length);
+      if (range.getClientRects().length > 1) break;
+      cut += char.length;
+    }
+    if (!cut || cut === word.length) return [item];
+    const split = start + cut;
+    const at = Math.max(1, Math.min(gloss.length - 1, Math.round(gloss.length * cut / word.length)));
+    return [
+      { start, end: split, word: word.slice(0, cut), gloss: gloss.slice(0, at) },
+      { start: split, end: item.end, word: word.slice(cut), gloss: gloss.slice(at) },
+    ];
+  });
+}
+
 /** Wrap each occurrence as <ruby class=wl-gloss cfi-skip>word<rt cfi-inert>gloss</rt></ruby>. */
 export const applyGlosses = (
   doc: Document,

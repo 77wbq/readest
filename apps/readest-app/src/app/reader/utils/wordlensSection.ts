@@ -9,6 +9,7 @@ import type { GlossSource, VocabularyMarks } from '@/services/wordlens/types';
 import {
   buildSectionTextModel,
   applyGlosses,
+  fitPageReadings,
   clearGlosses,
   hasGlosses,
 } from '@/app/reader/utils/wordlensRuby';
@@ -164,8 +165,17 @@ const refreshPage = async (doc: Document, ctx: RefreshContext, generation: numbe
     if (!current() || !doc.body?.contains(range.commonAncestorContainer)) return;
     const latest = buildSectionTextModel(doc, true, range);
     if (latest.text !== model.text) return;
-    const rubies = applyGlosses(doc, latest, hints);
-    for (const ruby of rubies) ruby.setAttribute('data-furigana', '');
+    const rubies = applyGlosses(doc, latest, fitPageReadings(doc, latest, hints));
+    for (const ruby of rubies) {
+      ruby.setAttribute('data-furigana', '');
+      const base = ruby.firstChild?.textContent ?? '';
+      const rt = ruby.querySelector('rt');
+      // Long readings must not widen the base or change the page boundary.
+      if (rt?.textContent) {
+        const fit = Array.from(base).length / Array.from(rt.textContent).length;
+        if (fit < 0.48) rt.style.setProperty('font-size', fit + 'em', 'important');
+      }
+    }
     annotatedPage.set(doc, { key: ctx.pageKey, rubies });
     if (rubies.length) ctx.onGlossesChanged?.();
   });

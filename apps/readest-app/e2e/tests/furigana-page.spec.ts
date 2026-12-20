@@ -14,7 +14,8 @@ test('long chapter only annotates the screen, including after forward and back',
   await writeFile(file, zipSync(files));
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (msg: { text?: string; id?: number }) {
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const msg = args[0] as { text?: string; id?: number };
       if (typeof msg?.text === 'string' && typeof msg.id === 'number') {
         const start = performance.now();
         console.log('PAGE_REQUEST', msg.id, msg.text.length);
@@ -22,7 +23,7 @@ test('long chapter only annotates the screen, including after forward and back',
           if (e.data?.id === msg.id) console.log('PAGE_WORKER_MS', msg.id, Math.round(performance.now() - start));
         }, { once: true });
       }
-      return Reflect.apply(send, this, arguments);
+      return Reflect.apply(send, this, args);
     };
   });
   page.on('console', (msg) => { if (msg.text().startsWith('PAGE_')) console.log(msg.text()); });
@@ -51,7 +52,60 @@ test('long chapter only annotates the screen, including after forward and back',
   await turn('prev');
   await expect(first).toHaveText('がっこう');
   await expect(reader.bookElement('#original rt')).toHaveText('きょう');
+  // Exercise several turns before settling and make sure there is no accumulation.
+  for (let i = 0; i < 4; i++) await turn('next');
+  await expect(first).toHaveCount(0);
+  await expect.poll(() => rubies.count()).toBeGreaterThan(0);
+  await expect.poll(() => reader.bookElement('#row75 ruby.wl-gloss').count()).toBeGreaterThan(0);
+  expect(await rubies.count()).toBeLessThan(500);
+  for (let i = 0; i < 4; i++) await turn('prev');
+  await expect(first).toHaveText('がっこう');
   await panel.getByRole('button', { name: 'Hide furigana' }).click();
   await expect(rubies).toHaveCount(0);
   await expect(reader.bookElement('#demo')).toHaveText('学校の前で待つ。');
 });
+
+for (const mode of ['vertical', 'scrolled', 'horizontal'] as const) {
+  test('one very long paragraph in ' + mode + ' mode', async ({ page, openBook }, info) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 1240, height: 800 });
+    const file = info.outputPath(mode + '.epub');
+    const files = unzipSync(sample);
+    const sentence = '学校の前で待つ。明日は図書館に行きます。';
+    const para = '<p id="huge">' + sentence.repeat(630) + '</p>';
+    files['a.xhtml'] = strToU8(strFromU8(files['a.xhtml']!).replace('</body>', para + '</body>'));
+    await writeFile(file, zipSync(files));
+    const reader = await openBook(file);
+    if (mode === 'vertical') {
+      await reader.setWritingMode('Vertical Direction');
+      await expect(reader.bookElement('#demo')).toHaveCSS('writing-mode', 'vertical-rl');
+    }
+    if (mode === 'scrolled') {
+      await reader.foliateView.evaluate((el) => {
+        (el as HTMLElement & { renderer: HTMLElement }).renderer.setAttribute('flow', 'scrolled');
+      });
+    }
+    await reader.revealHeader();
+    await reader.headerBar.getByRole('button', {name:'Selection chat'}).click();
+    const panel = reader.notebook;
+    const first = reader.bookElement('#demo ruby.wl-gloss rt').first();
+    const hints = reader.bookElement('#huge ruby.wl-gloss');
+    await panel.getByRole('button', {name:'Show furigana'}).click();
+    await expect(first).toHaveText('がっこう');
+    await expect.poll(() => hints.count()).toBeGreaterThan(0);
+    const count = await hints.count();
+    console.log('PAGE_MODE', mode, 'visible', count);
+    expect(count).toBeLessThan(800);
+    await page.screenshot({path:info.outputPath(mode + '.png')});
+    await reader.foliateView.evaluate((el) => (el as HTMLElement & {next(): Promise<void>}).next());
+    await expect(first).toHaveCount(0);
+    await expect.poll(() => hints.count()).toBeGreaterThan(0);
+    expect(await hints.count()).toBeLessThan(800);
+    await panel.getByRole('button', {name:'Hide furigana'}).click();
+    await expect(hints).toHaveCount(0);
+    await expect(reader.bookElement('#huge')).toHaveText(sentence.repeat(630));
+    await panel.getByRole('button', {name:'Show furigana'}).click();
+    await expect.poll(() => hints.count()).toBeGreaterThan(0);
+    await expect(reader.bookElement('#original rt')).toHaveText('きょう');
+  });
+}

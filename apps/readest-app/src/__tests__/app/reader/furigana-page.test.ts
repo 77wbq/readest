@@ -55,4 +55,29 @@ describe('visible Japanese readings', () => {
     expect(vi.mocked(readJapanese).mock.calls[0]?.[0].length).toBe(5);
     expect(doc.querySelector('rt')?.textContent).toBe('がっこう');
   });
+
+  it('does not apply slow results after the reader has turned the page', async () => {
+    const { doc, pages, show } = setup();
+    let finish!: (hints: Awaited<ReturnType<typeof readJapanese>>) => void;
+    vi.mocked(readJapanese).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const slow = show(pages[0]);
+    await show(pages[1]);
+    finish([{ start: 0, end: 2, word: '学校', gloss: 'がっこう' }]);
+    await slow;
+    expect(pages[0]!.querySelector('ruby')).toBeNull();
+    expect(doc.querySelectorAll('ruby')).toHaveLength(1);
+    expect(pages[1]!.querySelector('rt')?.textContent).toBe('がっこう');
+  });
+
+  it('reuses previous readings without leaving old nodes in the chapter', async () => {
+    const { doc, pages, show } = setup();
+    const original = doc.body.innerHTML;
+    await show(pages[0]);
+    await show(pages[1]);
+    await show(pages[0]);
+    expect(readJapanese).toHaveBeenCalledTimes(2);
+    expect(pages[0]!.querySelector('rt')?.textContent).toBe('がっこう');
+    await show();
+    expect(doc.body.innerHTML).toBe(original);
+  });
 });

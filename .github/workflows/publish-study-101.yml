@@ -1,0 +1,104 @@
+name: Publish Readest Study v1.0.1
+on:
+  push:
+    branches: [publish/study-v1]
+    paths:
+      - .github/workflows/publish-study-101.yml
+permissions:
+  actions: read
+  contents: write
+concurrency: readest-study-v1-publication
+jobs:
+  distribution:
+    if: github.repository == '77wbq/readest' && github.actor == '77wbq'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_REPO: 77wbq/readest
+      TAG: v1.0.1
+      RELEASE_REV: 9448d8990d37798c1ddc49382bffa5769ff79eb0
+      SETUP: Readest-Study-v1.0.1-Windows-x64-Setup.exe
+      BIN_ARCHIVE: Readest-Study-v1.0.1-Windows-x64.zip
+      SRC: Readest-Study-v1.0.1-source.tar.gz
+    steps:
+      - name: Retrieve the exact packages that passed the Windows upgrade test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh run view 50624013562 --json headSha,conclusion --jq '[.headSha,.conclusion] | join(" ")')" = "$RELEASE_REV success"
+          test "$(gh release view v1.0.0 --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+          cd "$RUNNER_TEMP"
+          gh run download 50624013562 --name study-dist --dir .
+          sha256sum --check SHA256SUMS.txt
+          test -s "$SETUP" && test -s "$BIN_ARCHIVE" && test -s "$SRC"
+          cat > release.md <<'NOTES'
+          **[下载 Windows x64 安装版](https://github.com/77wbq/readest/releases/download/v1.0.1/Readest-Study-v1.0.1-Windows-x64-Setup.exe)**　·　[免安装版 ZIP](https://github.com/77wbq/readest/releases/download/v1.0.1/Readest-Study-v1.0.1-Windows-x64.zip)　·　[中文说明](https://github.com/77wbq/readest/blob/v1.0.1/READING-STUDY.zh-CN.md)
+
+          ### 日语假名现在按页显示
+
+          - 只给当前画面的正文分词、标注读音。离开页面后移除自动生成的注音，原书自带的假名会保留。
+          - 快速翻页或滚动时，等画面短暂停稳再更新。前一页晚到的分析结果不会覆盖当前页。最近几个画面的读音会暂存在内存里，翻回时可以复用。
+          - 在 1240 × 800 窗口打开同一份 420 段测试 EPUB，首屏送往分词器的字符数从 11,264 降到 464，生成的注音从 3,369 处降到 145 处。[旧版测试](https://github.com/77wbq/readest/actions/runs/50620579261) · [新版测试](https://github.com/77wbq/readest/actions/runs/50620965278)
+          - Windows 安装版测试中，样书中被自动注音的「学校」从 421 处减少到首屏 15 处。已检查覆盖安装、划选原句、关闭假名和卸载保留测试文件。[旧版记录](https://github.com/77wbq/readest/actions/runs/50621106038) · [新版记录](https://github.com/77wbq/readest/actions/runs/50624013562)
+
+          首次开启仍需在后台加载离线词典。窗口、字号和书籍排版会影响每页的处理量。滚动阅读遇到跨章画面时，以阅读器判定的当前章节为准。专名、多音词可能误读。划选正文后，右栏引用保留原文。
+
+          ### 从 v1.0.0 更新
+
+          **安装版**　完全退出 Readest，双击上方的 Setup.exe，直接覆盖安装。无需先卸载。桌面和开始菜单中的名称仍为 Readest Study。
+
+          **便携版**　先退出程序并备份旧目录，再用新版 ZIP 里的 readest.exe 替换旧文件。两种版本的个人数据不会自动互相迁移。请仅分享发布页，避免分享含有书籍和密钥的目录。
+
+          [保留旧版下载](https://github.com/77wbq/readest/releases/tag/v1.0.0) · [校验文件](https://github.com/77wbq/readest/releases/download/v1.0.1/SHA256SUMS.txt) · [源码与许可](https://github.com/77wbq/readest/tree/v1.0.1)
+
+          原版 Readest 0.12.26 由 Bilingify LLC 及项目贡献者开发。非官方增强版由 77wbq 维护与发布，沿用 AGPL-3.0-or-later 许可。安装包和程序未数字签名。应用内仍显示原版版本号，Windows 已安装的应用中可查看增强版版本号。
+          NOTES
+      - name: Publish the new v1.0.1 release only after verifying all draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref=="refs/tags/v1.0.1") | .ref')"
+          test -z "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name=="v1.0.1") | .id')"
+          gh release create "$TAG" --draft --target "$RELEASE_REV" --title 'Readest AI 日语阅读增强版 v1.0.1 · Windows x64' --notes-file release.md "$SETUP" "$BIN_ARCHIVE" "$SRC" SHA256SUMS.txt
+          gh release view "$TAG" --json isDraft,targetCommitish,assets > draft.json
+          python3 - <<'PY'
+          import os, json, hashlib
+          draft=json.load(open('draft.json'))
+          assert draft['isDraft'] and draft['targetCommitish']==os.environ['RELEASE_REV']
+          assets={item['name']:item for item in draft['assets']}
+          assert set(assets)=={os.environ["SETUP"],os.environ['BIN_ARCHIVE'],os.environ['SRC'],'SHA256SUMS.txt'}
+          for name,item in assets.items():
+              assert item['size']==os.path.getsize(name) and item['state'].lower()=='uploaded'
+              if item.get('digest'):
+                  with open(name,'rb') as f:
+                      assert item['digest']=='sha256:'+hashlib.file_digest(f,'sha256').hexdigest()
+          PY
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json url,isDraft,assets
+      - name: Verify the latest link, public downloads and previous release
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir check && cd check
+          url="https://github.com/$GH_REPO/releases"
+          for f in SHA256SUMS.txt "$SETUP" "$BIN_ARCHIVE" "$SRC"; do
+            curl -fsSL --retry 5 --retry-all-errors "$url/download/$TAG/$f" -o "$f"
+            cmp "../$f" "$f"
+          done
+          sha256sum --check SHA256SUMS.txt
+          curl -fsSL --retry 5 --retry-all-errors "$url/tag/$TAG" -o public.html
+          grep -q "$SETUP" public.html
+          curl -fsSL --retry 5 --retry-all-errors "$url/tag/v1.0.0" -o old.html
+          curl -fsSL --retry 5 --retry-all-errors "$url/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64-Setup.exe" -o old.exe
+          echo 'bac655d6b2f2b852693a4856381c80dfaa03c1aca54cb97b4d89d8452d7321c3  old.exe' | sha256sum --check
+          for i in {1..8}; do
+            latest=$(curl -fsSL --retry 3 --retry-all-errors "$url/latest" -o /dev/null -w '%{url_effective}')
+            echo "Latest $latest"
+            if [[ "$latest" == "$url/tag/$TAG" ]]; then break; fi
+            sleep 8
+          done
+          test "$latest" = "$url/tag/$TAG"
+          echo "Verified all public assets and preserved v1.0.0."

@@ -5,6 +5,9 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class StudyWindow {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd,IntPtr hdc,uint flags);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd,int command);
 }
@@ -84,9 +87,39 @@ try {
     throw 'The words were not wrapped in ruby.'
   }
   Write-Output 'Packaged dictionary split ruby bases and the Selection chat tab opened.'
+  $words = Get-ReaderElements | Where-Object { $_.Current.LocalizedControlType -eq 'text' }
+  $first = ($words | Where-Object { $_.Current.Name -eq '学校' } | Select-Object -First 1).Current.BoundingRectangle
+  $last = ($words | Where-Object { $_.Current.Name -eq 'つ。' } | Select-Object -First 1).Current.BoundingRectangle
+  if (!$first -or !$last) { throw 'Missing word bounds' }
+  Write-Output "Selection bounds $first to $last"
+  [void][StudyWindow]::SetForegroundWindow($reader.MainWindowHandle)
+  $y = [int]($first.Top + $first.Height/2)
+  $start = [int]($first.Left + 1)
+  $end = [int]($last.Right - 1)
+  [void][StudyWindow]::SetCursorPos($start,$y)
+  Start-Sleep -Milliseconds 200
+  [StudyWindow]::mouse_event(2,0,0,0,0)
+  try {
+    for ($i=1; $i -le 20; $i++) {
+      [void][StudyWindow]::SetCursorPos([int]($start + ($end-$start)*$i/20),$y)
+      Start-Sleep -Milliseconds 30
+    }
+  } finally { [StudyWindow]::mouse_event(4,0,0,0,0) }
+  Start-Sleep -Seconds 2
+  Save-ReaderFrame 'selection'
+  $newNames = (Get-ReaderElements | ForEach-Object { $_.Current.Name }) -join '|'
+  Write-Output ($newNames -split 'Resize Notebook')[-1]
+  if (!$newNames.Contains('学校の前で待つ。') -or !$newNames.Contains('Explain the grammar.')) {
+    throw 'No clean selection in chat'
+  }
+  Write-Output 'A physical drag placed the original sentence in chat without ruby text.'
+  [void][StudyWindow]::SetCursorPos($end+15,$y)
+  [StudyWindow]::mouse_event(2,0,0,0,0)
+  [StudyWindow]::mouse_event(4,0,0,0,0)
+  Start-Sleep -Milliseconds 600
   Invoke-ReaderAction 'Hide furigana'
   $texts = (Get-ReaderElements | ForEach-Object { $_.Current.Name })
-  if ($texts -notcontains '学校の前で待つ。') { throw 'Did not restore plain text' }
+  if ($texts -contains '学校' -or $texts -notcontains '学校の前で待つ。') { throw 'Did not restore plain text' }
   Write-Output 'Plain text restored.'
 } finally {
   if (!$reader.HasExited) { $reader.Kill($true) }

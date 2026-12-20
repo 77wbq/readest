@@ -1,0 +1,76 @@
+name: Readest Study publish verified setup
+on:
+  push:
+    branches: [packaging/windows-v1]
+    paths: ['.github/workflows/publish-study-setup.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: readest-study-v1-publication
+jobs:
+  publish:
+    if: github.repository == '77wbq/readest' && github.actor == '77wbq'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_REPO: 77wbq/readest
+      SETUP: Readest-Study-v1.0.0-Windows-x64-Setup.exe
+      EXPECTED: bac655d6b2f2b852693a4856381c80dfaa03c1aca54cb97b4d89d8452d7321c3
+      BASE: https://github.com/77wbq/readest/releases/download/v1.0.0/
+    steps:
+      - name: Recheck exact successful build and unchanged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh run view 50615819204 --json headSha,conclusion --jq '[.headSha,.conclusion] | join(" ")')" = '03b4dcd68d831436a6bd513b32969ca0c3b89c1f success'
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v1.0.0 --jq '.object.sha')" = '92f9a16725e45572f934ff39bfc19ed34a3f58b4'
+          gh run download 50615819204 --name windows-installer --dir verified
+          cd verified
+          echo "$EXPECTED  $SETUP" > "$SETUP.sha256"
+          sha256sum -c "$SETUP.sha256"
+          gh release view v1.0.0 --json body,assets,isDraft > existing.json
+          python3 - <<'PY'
+          import json,os
+          info=json.load(open('existing.json'))
+          assert not info['isDraft']
+          assets={a['name']:a for a in info['assets']}
+          assert assets['Readest-Study-v1.0.0-Windows-x64.zip']['size']==84185099
+          assert os.environ['SETUP'] not in assets and os.environ['SETUP']+'.sha256' not in assets
+          PY
+          gh release upload v1.0.0 "$SETUP" "$SETUP.sha256"
+      - name: Verify unauthenticated download and compare bytes
+        run: |
+          set -euo pipefail
+          curl --retry 5 --retry-all-errors -fsSL "$BASE$SETUP" -o "$SETUP"
+          curl --retry 5 --retry-all-errors -fsSL "$BASE$SETUP.sha256" -o "$SETUP.sha256"
+          cmp "$SETUP" "verified/$SETUP"
+          cmp "$SETUP.sha256" "verified/$SETUP.sha256"
+          sha256sum -c "$SETUP.sha256"
+      - name: Update the public download choices without changing the original assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view v1.0.0 --json body > current.json
+          python3 - <<'PY'
+          import json,os
+          body=json.load(open('verified/existing.json'))['body']
+          assert body==json.load(open('current.json'))['body']
+          header="""**[下载 Windows x64 安装版（Setup.exe）](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64-Setup.exe)**　·　[安装与卸载说明](https://github.com/77wbq/readest/blob/packaging/windows-v1/WINDOWS-SETUP.md)　·　[安装包校验文件](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64-Setup.exe.sha256)
+
+          **安装版**　退出 Readest，直接双击安装程序。安装后从桌面或开始菜单打开 **Readest Study**。可从 Windows 的已安装应用列表卸载。卸载会保留用户书籍、批注、设置和已保存的密钥。旧便携版的数据不会自动迁移。无需另外下载 ZIP。
+
+          **开发者与发布者**　原版 Readest 由 Bilingify LLC 及项目贡献者开发。77wbq 维护和发布这个非官方增强版。安装包和主程序均未数字签名，Windows 可能显示未知发布者。[安装器源码](https://github.com/77wbq/readest/tree/03b4dcd68d831436a6bd513b32969ca0c3b89c1f/packaging/study-windows) · [Windows 测试](https://github.com/77wbq/readest/actions/runs/50615819204)
+
+          """
+          body=body.replace('1. 完整解压 ZIP','1. 若选择便携版，完整解压 ZIP').replace('普通用户下载顶部的 ZIP 即可。','安装版与便携版任选其一即可。').replace('请直接转发本页，避免分享使用过的便携目录','请直接转发本页，避免分享使用过的程序目录').replace('校验值见 `SHA256SUMS.txt`','便携包和源码包校验值见 `SHA256SUMS.txt`')
+          open('notes.md','w').write(header+body)
+          PY
+          gh release edit v1.0.0 --notes-file notes.md
+          gh release view v1.0.0 --json url,isDraft,assets
+      - name: Check public release page
+        run: |
+          curl --retry 4 --retry-all-errors -fsSL 'https://github.com/77wbq/readest/releases/tag/v1.0.0' -o public.html
+          grep -Fq "$SETUP" public.html
+          echo "Public setup download verified: $BASE$SETUP"

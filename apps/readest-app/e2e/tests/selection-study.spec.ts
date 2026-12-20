@@ -77,3 +77,27 @@ test('custom model receives the selection only on submit and streams an answer',
   expect(requests[0]).not.toContain('図書館');
   await page.screenshot({ path: info.outputPath('answer.png') });
 });
+test('Chinese UI keeps the panel after reload, restores the switch and lays out a short page', async ({ page, openBook }, info) => {
+  await page.setViewportSize({width:1440,height:900});
+  const file = info.outputPath('sample.epub');
+  await writeFile(file, sample);
+  const reader = await openBook(file);
+  await reader.revealHeader();
+  await reader.headerBar.getByRole('button', {name:'Selection chat'}).click();
+  await reader.notebook.getByRole('button', {name:'Show furigana'}).click();
+  await expect(reader.bookElement('#demo ruby.wl-gloss rt').first()).toHaveText('がっこう');
+  await page.evaluate(() => localStorage.setItem('i18nextLng','zh-CN'));
+  await page.reload();
+  await reader.waitForReady();
+  const panel = page.locator('.notebook-container');
+  await expect(panel.getByText('选文对话', {exact:true})).toBeVisible();
+  await expect(reader.bookElement('#demo ruby.wl-gloss rt').first()).toHaveText('がっこう');
+  await reader.selectElementText('#demo');
+  await expect(panel.locator('blockquote')).toHaveText('学校の前で待つ。');
+  await panel.getByText('这里的语法怎么理解？').click();
+  await expect(panel.locator('textarea')).toHaveValue('这里的语法怎么理解？');
+  await page.screenshot({path:info.outputPath('zh-CN.png')});
+  const pageBox=await reader.viewer.boundingBox();
+  const panelBox=await panel.boundingBox();
+  expect(pageBox!.x+pageBox!.width).toBeLessThanOrEqual(panelBox!.x+1);
+});

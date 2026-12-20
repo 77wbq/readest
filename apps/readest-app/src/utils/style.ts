@@ -1306,6 +1306,12 @@ const getRubyStyles = (viewSettings: ViewSettings) => {
       content: '';
     }
   }
+  /* Reserve the reading lane before pagination, including on pages whose
+     annotations have not been drawn. Otherwise removing the previous page's
+     ruby pulls the first lines of the next page back onto the previous one. */
+  :root[data-study-readings] :is(body, p, div, li, dd, blockquote) {
+    line-height: ${Math.max(2.2, viewSettings.lineHeight || 0)} !important;
+  }
   /* Keep the reading in the same line fragment as its base. Absolute rt
      coordinates drift across columns in paginated vertical Japanese. Let the
      text engine place "over" to the right in vertical-rl and above in horizontal. */

@@ -45,11 +45,34 @@ test('long chapter only annotates the screen, including after forward and back',
     await reader.foliateView.evaluate((el, dir) =>
       (el as HTMLElement & { next(): Promise<void>; prev(): Promise<void> })[dir](), direction);
   };
+  const visibleRows = async (label: string) => {
+
+    const rowsInView = await reader.foliateView.evaluate(el => {
+      const range = (el as HTMLElement & { lastLocation?: { range?: Range } }).lastLocation?.range;
+      const doc = range?.startContainer.ownerDocument;
+      const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+      if (!doc || !frame) return [];
+      const box = el.getBoundingClientRect();
+      const rows = Array.from(doc.querySelectorAll('p[id^="row"]'));
+      const shown = rows.filter(row => {
+        const pos = row.getBoundingClientRect();
+        const x = frame.left + pos.x + pos.width/2, y = frame.top + pos.y + pos.height/2;
+        return x > box.left && x < box.right && y > box.top && y < box.bottom;
+      }).map(row=>Number(row.id.slice(3)));
+      return shown;
+    });
+    console.log('PAGE_ROWS', label, rowsInView.join(','));
+    expect(rowsInView.length).toBeGreaterThan(0);
+    return rowsInView;
+  };
+  const before = await visibleRows('first');
   const next = Date.now();
   await turn('next');
   await expect(first).toHaveCount(0);
   await expect.poll(() => rubies.count()).toBeGreaterThan(0);
   console.log('PAGE_NEXT_MS', Date.now() - next, 'PAGE_RUBIES', await rubies.count());
+  const after = await visibleRows('next');
+  expect(after[0]).toBe(before.at(-1)! + 1);
   await turn('prev');
   await expect(first).toHaveText('がっこう');
   await expect(reader.bookElement('#original rt')).toHaveText('きょう');
@@ -150,6 +173,7 @@ for (const mode of ['vertical', 'scrolled', 'horizontal'] as const) {
     await expect.poll(() => hints.count()).toBeGreaterThan(0);
     expect(await hints.count()).toBeLessThan(800);
     await inspectReadings(hints, mode === 'vertical', mode + '-next');
+    await page.screenshot({path: info.outputPath(mode + '-second.png')});
     if (mode === 'vertical') {
       await page.setViewportSize({ width: 2048, height: 1218 });
       await page.waitForTimeout(900);

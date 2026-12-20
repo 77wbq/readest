@@ -41,7 +41,7 @@ jobs:
         if: always()
         working-directory: apps/readest-app
         run: |
-          for f in vertical wide horizontal; do
+          for f in vertical wide horizontal vertical-second horizontal-second; do
             p=$(find test-results -name "$f.png" -print -quit)
             if [[ -n "$p" ]]; then
               echo "PROOF_$f"

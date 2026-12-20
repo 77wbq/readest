@@ -691,6 +691,9 @@ const FoliateViewer: React.FC<{
       const viewSettings = getViewSettings(bookKey)!;
       const bookData = getBookData(bookKey)!;
 
+      if (bookDoc.rendition?.layout !== 'pre-paginated') {
+        detail.doc.documentElement.toggleAttribute('data-study-readings', !!viewSettings.showFurigana);
+      }
       const newVertical =
         writingDir?.vertical || viewSettings.writingMode.includes('vertical') || false;
       // Fixed-layout books carry no writing mode; their direction may come
@@ -1635,6 +1638,9 @@ const FoliateViewer: React.FC<{
     // A settings change is the moment a fresh download may start; let the
     // one-time "Downloading…" toast fire again for it.
     wordLensToastShownRef.current = false;
+    for (const { doc } of contents) {
+      doc?.documentElement?.toggleAttribute('data-study-readings', !!vs.showFurigana);
+    }
     if (vs.showFurigana) {
       queueFurigana();
       return;

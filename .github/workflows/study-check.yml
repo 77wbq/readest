@@ -87,20 +87,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download 50607903039 --repo 77wbq/readest --name Readest-Study-Windows-x64 --dir portable
+      - name: Check WebView2 availability on the ephemeral Windows runner
+        shell: pwsh
+        run: |
+          $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          if (!(Test-Path -Path $runtime)) {
+            Write-Output "Getting Microsoft WebView2 Runtime for the runner"
+            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $sig = Get-AuthenticodeSignature -FilePath $installer
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*Microsoft Corporation*') { throw 'WebView2 installer signature invalid' }
+            $installation = Start-Process -FilePath $installer -ArgumentList '/silent /install' -Wait -WindowStyle Hidden -PassThru
+            Write-Output "WebView2 setup exit code: $($installation.ExitCode)"
+          }
+          Get-Item -Path $runtime | Select-Object FullName
       - name: Open a generated Japanese EPUB in the portable binary
         working-directory: apps/readest-app
         shell: pwsh
         run: |
           pnpm exec tsx e2e/windows-study.ts prepare
           if ($LASTEXITCODE) { throw "Could not prepare sample" }
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'readest-study-webview'
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9235 --remote-debugging-address=127.0.0.1 --lang=en-US'
           $exe = (Resolve-Path '../../portable/readest.exe').Path
           $book = (Resolve-Path './sample.epub').Path
           Get-FileHash -LiteralPath $exe -Algorithm SHA256 | Format-List
           $reader = Start-Process -FilePath $exe -ArgumentList ('"' + $book + '"') -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
           try {
-            for ($i = 0; $i -lt 45; $i++) {
+            for ($i = 0; $i -lt 22; $i++) {
               if ($reader.HasExited) { throw "Readest exited at startup" }
+              if ($i -eq 8) {
+                Get-Process -Name readest,msedgewebview2 -ErrorAction SilentlyContinue | Select-Object ProcessName, Id, MainWindowTitle
+                Add-Type -AssemblyName UIAutomationClient
+                $root = [System.Windows.Automation.AutomationElement]::RootElement
+                $where = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $reader.Id)
+                foreach ($win in $root.FindAll([System.Windows.Automation.TreeScope]::Children,$where)) {
+                  $win.Current.Name
+                  $win.FindAll([System.Windows.Automation.TreeScope]::Children,[System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Select-Object -First 8
+                }
+              }
               try {
                 $version = Invoke-RestMethod -Uri 'http://127.0.0.1:9235/json/version' -TimeoutSec 1
                 if ($version.Browser) { break }

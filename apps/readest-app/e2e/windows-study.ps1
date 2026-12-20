@@ -1,0 +1,75 @@
+# Run against the isolated, generated sample on a fresh Windows runner.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class StudyWindow {
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd,IntPtr hdc,uint flags);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd,int command);
+}
+'@
+$exe = (Resolve-Path '../../portable/readest.exe').Path
+$book = Join-Path (Get-Location) 'sample.epub'
+$zip = [IO.Compression.ZipFile]::Open($book,[IO.Compression.ZipArchiveMode]::Create)
+try {
+  $fixture = Get-Content -LiteralPath './e2e/fixtures/studyBook.ts' -Encoding utf8 -Raw
+  $entries = [regex]::Matches($fixture, "(?:'([^']+)'|(mimetype)): strToU8\('([^']+)'\)")
+  if ($entries.Count -ne 4) { throw 'Missing sample files' }
+  foreach ($entry in $entries) {
+    $name = $entry.Groups[1].Value + $entry.Groups[2].Value
+    $stream = $zip.CreateEntry($name, [IO.Compression.CompressionLevel]::NoCompression).Open()
+    try { $stream.Write([Text.Encoding]::UTF8.GetBytes($entry.Groups[3].Value)) }
+    finally { $stream.Dispose() }
+  }
+} finally { $zip.Dispose() }
+
+function Get-ReaderElements {
+  $appWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
+}
+function Save-ReaderFrame([string] $label) {
+  $rect = $appWindow.Current.BoundingRectangle
+  $frame = [Drawing.Bitmap]::new([int]$rect.Width,[int]$rect.Height)
+  $g = [Drawing.Graphics]::FromImage($frame)
+  $hdc = $g.GetHdc()
+  try { [void][StudyWindow]::PrintWindow($reader.MainWindowHandle,$hdc,2) }
+  finally { $g.ReleaseHdc($hdc); $g.Dispose() }
+  $frame.Save((Join-Path (Get-Location) "portable-$label.png"), [Drawing.Imaging.ImageFormat]::Png)
+  $frame.Dispose()
+}
+function Invoke-ReaderAction([string] $label) {
+  $btn = Get-ReaderElements | Where-Object { $_.Current.Name -eq $label -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
+  if (!$btn) { throw "Cannot find $label" }
+  $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Start-Sleep -Seconds 2
+}
+$env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'readest-study-webview'
+Get-FileHash -LiteralPath $exe -Algorithm SHA256 | Format-List
+$reader = Start-Process -FilePath $exe -ArgumentList ('"' + $book + '"') -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
+try {
+  for ($i=0;$i -lt 45;$i++) {
+    Start-Sleep -Seconds 1
+    $reader.Refresh()
+    if ($reader.HasExited) { throw 'Exited during startup' }
+    if ($reader.MainWindowTitle -like '*雨の日*') { break }
+  }
+  if ($reader.MainWindowTitle -notlike '*雨の日*') { throw 'No reader title' }
+  Write-Output $reader.MainWindowTitle
+  [void][StudyWindow]::ShowWindow($reader.MainWindowHandle,3)
+  $appWindow = [System.Windows.Automation.AutomationElement]::FromHandle($reader.MainWindowHandle)
+  [void](Get-ReaderElements)
+  Start-Sleep -Seconds 4
+  Save-ReaderFrame 'opened'
+  Get-ReaderElements | ForEach-Object { if ($_.Current.Name) { $_.Current.LocalizedControlType + ' ' + $_.Current.Name } } | Select-Object -First 100
+  Invoke-ReaderAction 'Selection chat'
+  Invoke-ReaderAction 'Show furigana'
+  Start-Sleep -Seconds 4
+  Save-ReaderFrame 'study'
+  $names = (Get-ReaderElements | ForEach-Object { $_.Current.Name }) -join '|'
+  Write-Output $names
+  if (!$names.Contains('Hide furigana')) { throw 'No active switch' }
+  if (!$names.Contains('がっこう')) { throw 'No generated reading in the accessibility tree' }
+  Write-Output 'Verified the packaged dictionary and the Selection chat tab in the Windows reader.'
+} finally {
+  if (!$reader.HasExited) { $reader.Kill($true) }
+}

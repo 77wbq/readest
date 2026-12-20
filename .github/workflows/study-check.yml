@@ -75,14 +75,9 @@ jobs:
       - run: git config --global core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: 'true'
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --prefer-offline
+          sparse-checkout: |
+            apps/readest-app/e2e
       - name: Fetch compiled reader for this study revision
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,41 +100,10 @@ jobs:
         working-directory: apps/readest-app
         shell: pwsh
         run: |
-          pnpm exec tsx e2e/windows-study.ts prepare
-          if ($LASTEXITCODE) { throw "Could not prepare sample" }
-          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'readest-study-webview'
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9235 --remote-debugging-address=127.0.0.1 --lang=en-US'
-          $exe = (Resolve-Path '../../portable/readest.exe').Path
-          $book = (Resolve-Path './sample.epub').Path
-          Get-FileHash -LiteralPath $exe -Algorithm SHA256 | Format-List
-          $reader = Start-Process -FilePath $exe -ArgumentList ('"' + $book + '"') -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
-          try {
-            for ($i = 0; $i -lt 22; $i++) {
-              if ($reader.HasExited) { throw "Readest exited at startup" }
-              if ($i -eq 8) {
-                Get-Process -Name readest,msedgewebview2 -ErrorAction SilentlyContinue | Select-Object ProcessName, Id, MainWindowTitle
-                Add-Type -AssemblyName UIAutomationClient
-                $root = [System.Windows.Automation.AutomationElement]::RootElement
-                $where = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $reader.Id)
-                foreach ($win in $root.FindAll([System.Windows.Automation.TreeScope]::Children,$where)) {
-                  $win.Current.Name
-                  $win.FindAll([System.Windows.Automation.TreeScope]::Children,[System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Select-Object -First 8
-                }
-              }
-              try {
-                $version = Invoke-RestMethod -Uri 'http://127.0.0.1:9235/json/version' -TimeoutSec 1
-                if ($version.Browser) { break }
-              } catch {}
-              Start-Sleep -Seconds 1
-            }
-            pnpm exec tsx e2e/windows-study.ts
-            if ($LASTEXITCODE) { throw "Windows test failed" }
-          } finally {
-            if (!$reader.HasExited) { $reader.Kill($true) }
-          }
+          ./e2e/windows-study.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: windows-ui
-          path: apps/readest-app/portable-study.png
+          path: apps/readest-app/portable-*.png
           retention-days: 7

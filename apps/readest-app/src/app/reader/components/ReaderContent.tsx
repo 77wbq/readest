@@ -10,6 +10,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { flushPendingLibrarySave, useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useStudyStore } from '../utils/selectionStudy';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useAndroidGamepadConnection } from '@/hooks/useAndroidGamepadConnection';
 import { useGamepad } from '@/hooks/useGamepad';
@@ -340,6 +341,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       bookKey,
     });
     await saveBookConfig(bookKey);
+    useStudyStore.getState().discard(bookKey);
     clearViewState(bookKey);
   };
 

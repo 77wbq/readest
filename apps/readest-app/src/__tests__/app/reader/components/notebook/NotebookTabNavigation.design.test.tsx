@@ -38,18 +38,18 @@ describe('NotebookTabNavigation design regression', () => {
   const tabNames = () => screen.getAllByRole('button').map((tab) => tab.getAttribute('aria-label'));
 
   // The Dictionary tab keeps the latest lookup beside the notes (#7730), so the
-  // footer always has two tabs to switch between.
-  it('shows the Notes and Dictionary tabs when AI is disabled', () => {
+  // footer always has three tabs to switch between.
+  it('shows the Notes, Dictionary and Selection chat tabs when AI is disabled', () => {
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
-    expect(tabNames()).toEqual(['Notes', 'Dictionary']);
+    expect(tabNames()).toEqual(['Notes', 'Dictionary', 'Selection chat']);
   });
 
-  it('shows the Notes, AI and Dictionary tabs when AI is enabled', () => {
+  it('shows the Notes, AI, Dictionary and Selection chat tabs when AI is enabled', () => {
     h.aiEnabled = true;
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
-    expect(tabNames()).toEqual(['Notes', 'AI', 'Dictionary']);
+    expect(tabNames()).toEqual(['Notes', 'AI', 'Dictionary', 'Selection chat']);
   });
 
   // With the X-Ray only on the toolbar, its tab stayed until another tab was opened.
@@ -57,7 +57,7 @@ describe('NotebookTabNavigation design regression', () => {
     h.tools = ['copy', 'xray'];
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
-    expect(tabNames()).toEqual(['Notes', 'Dictionary', 'X-Ray']);
+    expect(tabNames()).toEqual(['Notes', 'Dictionary', 'Selection chat', 'X-Ray']);
   });
 
   // The active tab is shown by its background alone; screen readers need the
@@ -71,6 +71,7 @@ describe('NotebookTabNavigation design regression', () => {
     expect(pressed).toEqual([
       ['Notes', 'false'],
       ['Dictionary', 'true'],
+      ['Selection chat', 'false'],
     ]);
   });
 

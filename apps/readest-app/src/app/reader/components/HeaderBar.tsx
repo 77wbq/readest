@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PiScribbleLoop } from 'react-icons/pi';
+import { PiChatsCircle, PiScribbleLoop } from 'react-icons/pi';
 import { VscLibrary } from 'react-icons/vsc';
 import { MdOutlineMenu } from 'react-icons/md';
 
@@ -22,7 +22,7 @@ import { useWindowFocusRestore } from '@/app/reader/hooks/useWindowFocusRestore'
 import { getHighlightColorHex } from '../utils/annotatorUtil';
 import { annotationToolQuickActions } from './annotator/AnnotationTools';
 import { AnnotationToolType } from '@/types/annotator';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { getHeaderTriggerHeight, getHorizontalInsetStyle } from '@/utils/insets';
 import { getBookDataAttributes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
@@ -180,6 +180,21 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
   const isHeaderVisible = hoveredBookKey === bookKey || isDropdownOpen;
   const isMobile = appService?.isMobile || window.innerWidth < 640;
   const forceMobileLayout = isForcedMobileLayout(appService?.isMobile, isIPhoneDuo);
+  const openStudy = () => {
+    const panel = useNotebookStore.getState();
+    const sidebar = useSidebarStore.getState();
+    const close = panel.notebookActiveTab === 'study' && panel.isNotebookVisible &&
+      sidebar.sideBarBookKey === bookKey;
+    sidebar.setSideBarBookKey(bookKey);
+    panel.setNotebookActiveTab('study');
+    panel.setNotebookPin(!close);
+    panel.setNotebookVisible(!close);
+    void saveSysSettings(envConfig, 'globalReadSettings', {
+      ...settings.globalReadSettings,
+      notebookActiveTab: 'study',
+      isNotebookPinned: !close,
+    });
+  };
   const triggerHeight = viewSettings ? getHeaderTriggerHeight(gridInsets.top, viewSettings) : 0;
 
   useSpatialNavigation(headerRef, isHeaderVisible);
@@ -385,6 +400,32 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[350px]:gap-x-2'>
+          {!isMobile && headerWidth >= 560 && (
+            <div className='exclude-title-bar-mousedown flex items-center gap-1'>
+              {bookData?.bookDoc && !bookData.isFixedLayout && (
+                <button
+                  type='button'
+                  className={clsx('btn btn-ghost btn-sm eink-bordered px-2',
+                    viewSettings?.showFurigana && 'bg-base-300 ring-base-content/30 ring-1')}
+                  aria-pressed={!!viewSettings?.showFurigana}
+                  title={_('Japanese furigana')}
+                  onClick={() => void saveViewSettings(envConfig, bookKey, 'showFurigana',
+                    !viewSettings?.showFurigana, true, false)}
+                >
+                  {_('Furigana')}
+                </button>
+              )}
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm eink-bordered gap-1 px-2'
+                onClick={openStudy}
+                title={_('Selection chat')}
+                aria-label={_('Selection chat')}
+              >
+                <PiChatsCircle size={iconSize18} /> AI
+              </button>
+            </div>
+          )}
           <TranslationToggler bookKey={bookKey} />
           <NotebookToggler bookKey={bookKey} />
           <Dropdown

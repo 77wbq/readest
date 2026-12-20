@@ -30,7 +30,7 @@ const isEligible = (node: Text): boolean => {
 };
 
 /** Concatenate eligible text nodes and remember each node's slice offset. */
-export const buildSectionTextModel = (doc: Document): SectionTextModel => {
+export const buildSectionTextModel = (doc: Document, separateNodes = false): SectionTextModel => {
   const root = doc.body ?? doc.documentElement;
   const segments: Segment[] = [];
   let text = '';
@@ -43,6 +43,8 @@ export const buildSectionTextModel = (doc: Document): SectionTextModel => {
       const t = n as Text;
       const data = t.data;
       if (!data) continue;
+      // Morphology must not join the end of a heading to the next paragraph.
+      if (separateNodes && text) text += '\n';
       segments.push({ node: t, start: text.length });
       text += data;
     }

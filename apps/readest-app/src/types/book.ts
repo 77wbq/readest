@@ -570,6 +570,8 @@ export interface AnnotatorConfig {
 }
 
 export interface WordLensConfig {
+  /** Per-book reading aid. Temporarily replaces vocabulary glosses. */
+  showFurigana?: boolean;
   wordLensEnabled: boolean;
   /** Difficulty slider, 1 (fewest hints) .. 5 (most hints). */
   wordLensLevel: number;

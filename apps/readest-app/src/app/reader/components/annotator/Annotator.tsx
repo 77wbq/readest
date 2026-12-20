@@ -19,6 +19,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useStudyStore } from '../../utils/selectionStudy';
 import { useNotebookStore } from '@/store/notebookStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useDictionaryDockStore } from '@/store/dictionaryDockStore';
@@ -302,6 +303,17 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   const [selection, setSelectionState] = useState<TextSelection | null>(null);
+  // useTextSelector already joins selections across pages and excludes rt/rp.
+  // Keep the quote when focus moves to the question field.
+  useEffect(() => {
+    const quote = selection?.text.trim();
+    if (!quote || selection?.annotated) return;
+    useStudyStore.getState().patch(bookKey, { quote });
+    const panel = useNotebookStore.getState();
+    if (panel.isNotebookVisible && panel.notebookActiveTab === 'study') {
+      useSidebarStore.getState().setSideBarBookKey(bookKey);
+    }
+  }, [bookKey, selection?.text, selection?.annotated]);
   // Counts the selections and tapped highlights shown, so a popup dismiss that
   // its throttle held back can tell a popup opened after it was asked for.
   const selectionShownRef = useRef(0);

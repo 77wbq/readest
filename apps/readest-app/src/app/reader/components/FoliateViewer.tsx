@@ -899,6 +899,14 @@ const FoliateViewer: React.FC<{
       allowDownload,
       vocabulary: useVocabularyStore.getState().getLearningAndMastered(vocabularyLang(bookLang)),
       onGlossesChanged: () => eventDispatcher.dispatch('wordlens-glosses-changed', { bookKey }),
+      onFuriganaError: () => {
+        if (wordLensToastShownRef.current) return;
+        wordLensToastShownRef.current = true;
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: _('Could not load the Japanese dictionary. Toggle furigana to retry.'),
+        });
+      },
       keepPosition: (doc: Document, change: () => void) => {
         const renderer = viewRef.current?.renderer;
         if (renderer) keepScrolledPosition(renderer, doc, change);
@@ -1597,6 +1605,7 @@ const FoliateViewer: React.FC<{
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    viewSettings?.showFurigana,
     viewSettings?.wordLensEnabled,
     viewSettings?.wordLensLevel,
     viewSettings?.wordLensHintLang,

@@ -33,6 +33,7 @@ import NotebookHeader from './Header';
 import NotebookEditor from './NotebookEditor';
 import NotebookTabNavigation from './NotebookTabNavigation';
 
+const SelectionChat = dynamic(() => import('./SelectionChat'), { ssr: false });
 const XRayView = dynamic(() => import('./XRayView'), { ssr: false });
 
 const MIN_NOTEBOOK_WIDTH = 0.15;
@@ -172,10 +173,13 @@ const Notebook: React.FC = () => {
   };
 
   const handleTabChange = (tab: NotebookTab) => {
+    const pinStudy = tab === 'study' && !isMobile;
+    if (pinStudy) setNotebookPin(true);
     setNotebookActiveTab(tab);
     saveSysSettings(envConfig, 'globalReadSettings', {
       ...settings.globalReadSettings,
       notebookActiveTab: tab,
+      ...(pinStudy ? { isNotebookPinned: true } : {}),
     });
   };
 
@@ -329,6 +333,8 @@ const Notebook: React.FC = () => {
           <div className='flex min-h-0 flex-1 flex-col'>
             <AIAssistant key={activeConversationId ?? 'new'} bookKey={sideBarBookKey} />
           </div>
+        ) : notebookActiveTab === 'study' ? (
+          <SelectionChat key={sideBarBookKey} bookKey={sideBarBookKey} />
         ) : notebookActiveTab === 'dictionary' ? (
           <DictionaryView dir={panelDir} />
         ) : notebookActiveTab === 'xray' ? (

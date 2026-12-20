@@ -54,7 +54,7 @@
     "format": "pnpm -w format",
     "format:check": "pnpm -w format:check",
     "setup-pdfjs": "node scripts/setup-pdfjs.mjs",
-    "setup-vendors": "node scripts/setup-pdfjs.mjs",
+    "setup-vendors": "node scripts/setup-pdfjs.mjs && node scripts/setup-furigana.mjs",
     "build-win-x64": "dotenv -e .env.tauri.local -- tauri build --target i686-pc-windows-msvc --bundles nsis",
     "build-win-arm64": "dotenv -e .env.tauri.local -- tauri build --target aarch64-pc-windows-msvc --bundles nsis",
     "build-linux-x64": "dotenv -e .env.tauri.local -- pnpm tauri build --bundles appimage",

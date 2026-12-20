@@ -40,7 +40,7 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
   const xrayEnabled = xrayProvider || xrayTool;
   const tabs: NotebookTab[] = ['notes'];
   if (aiEnabled) tabs.push('ai');
-  tabs.push('dictionary');
+  tabs.push('dictionary', 'study');
   if (xrayEnabled || activeTab === 'xray') tabs.push('xray');
   const tabInfo = getNotebookTabs(_);
   const getTabLabel = (tab: NotebookTab) => tabInfo[tab].label;

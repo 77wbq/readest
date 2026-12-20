@@ -12,6 +12,7 @@ import {
   clearGlosses,
   hasGlosses,
 } from '@/app/reader/utils/wordlensRuby';
+import { readJapanese } from './furigana';
 import { cutZh, isJiebaReady, initJieba } from '@/utils/jieba';
 import { initSimpleCC, runSimpleCC } from '@/utils/simplecc';
 
@@ -58,6 +59,7 @@ interface RefreshContext {
    * tells the reader to redraw them.
    */
   onGlossesChanged?: () => void;
+  onFuriganaError?: () => void;
   /**
    * Runs each change to a section's hints. The reader passes one that keeps
    * the text in view in place: hints change the height of their lines.
@@ -90,6 +92,7 @@ const sectionText = (doc: Document) => doc.body?.textContent ?? '';
 
 const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
   JSON.stringify([
+    !!viewSettings.showFurigana,
     ctx.bookLang,
     viewSettings.wordLensHintLang || ctx.appLang,
     viewSettings.wordLensLevel,
@@ -128,7 +131,12 @@ export const refreshSectionGlosses = async (
         allowDownload: ctx.allowDownload,
       });
     const drawn = drawnWith.get(doc);
-    if (viewSettings.wordLensEnabled && source && drawn?.inputs === drawInputs(viewSettings, ctx)) {
+    const inputs = drawInputs(viewSettings, ctx);
+    if (viewSettings.showFurigana && drawn?.inputs === inputs &&
+        drawn.text === sectionText(doc) && drawn.warichu === doc.querySelector('.warichu-head')) {
+      return;
+    }
+    if (!viewSettings.showFurigana && viewSettings.wordLensEnabled && source && drawn?.inputs === inputs) {
       // The pack can change while the settings don't: a download that failed
       // succeeds, a pack is downloaded in another window or deleted here. The
       // text is compared after the pack loads, which may take a while.
@@ -157,6 +165,25 @@ export const refreshSectionGlosses = async (
     if (hasGlosses(doc)) keep(doc, clear);
     else clear();
     if (cleared) ctx.onGlossesChanged?.();
+    if (viewSettings.showFurigana) {
+      const text = buildSectionTextModel(doc, true).text;
+      const hints = await readJapanese(text);
+      if (refreshGen.get(doc) !== myGen) return;
+      whenSelectionClears(doc, () => {
+        if (refreshGen.get(doc) !== myGen) return;
+        const model = buildSectionTextModel(doc, true);
+        if (model.text !== text) {
+          void refreshSectionGlosses(doc, viewSettings, ctx);
+          return;
+        }
+        if (hints.length) keep(doc, () => applyGlosses(doc, model, hints));
+        drawnWith.set(doc, {
+          inputs, index: null, warichu: doc.querySelector('.warichu-head'), text: sectionText(doc),
+        });
+        if (hints.length) ctx.onGlossesChanged?.();
+      });
+      return;
+    }
     if (!viewSettings.wordLensEnabled) return;
     if (!source || !canTokenizeSource(source)) return;
     // Same-language packs (e.g. en-en monolingual) are allowed; availability is
@@ -207,6 +234,7 @@ export const refreshSectionGlosses = async (
       }
     });
   } catch (err) {
+    if (viewSettings.showFurigana) ctx.onFuriganaError?.();
     console.warn('[wordlens] refresh failed', err);
   }
 };

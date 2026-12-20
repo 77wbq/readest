@@ -101,6 +101,64 @@ const selectOccurrence = (range: Range, model: SectionTextModel, occ: GlossOccur
   return true;
 };
 
+/**
+ * A compound may straddle two existing lines. Split its visual label at
+ * that boundary so neither fragment is centered in the empty area between
+ * the two lines. Do not change the cached word or its dictionary reading.
+ */
+export function fitPageReadings(
+  doc: Document,
+  model: SectionTextModel,
+  readings: GlossOccurrence[],
+): GlossOccurrence[] {
+  const range = doc.createRange();
+  if (!range.getClientRects) return readings;
+  return readings.flatMap((item) => {
+    const { word, gloss, start } = item;
+    if (word.length < 2 || gloss.length < 2 || !selectOccurrence(range, model, item)) return [item];
+    if (range.getClientRects().length < 2) return [item];
+
+    // Find the first character on the second line. Keep surrogate pairs intact.
+    let cut = 0;
+    for (const char of word) {
+      range.setEnd(range.startContainer, range.startOffset + cut + char.length);
+      if (range.getClientRects().length > 1) break;
+      cut += char.length;
+    }
+    if (!cut || cut === word.length) return [item];
+    const split = start + cut;
+    const fraction = Array.from(word.slice(0, cut)).length / Array.from(word).length;
+    const at = Math.max(1, Math.min(gloss.length - 1, Math.round(gloss.length * fraction)));
+    return [
+      { start, end: split, word: word.slice(0, cut), gloss: gloss.slice(0, at) },
+      { start: split, end: item.end, word: word.slice(cut), gloss: gloss.slice(at) },
+    ];
+  });
+}
+
+// Measure all glyphs in the reader frame before setting any styles. A
+// relative inline can report its origin in an earlier fragmented column.
+export function positionReadings(doc: Document, rubies: HTMLElement[]) {
+  const range = doc.createRange();
+  const win = doc.defaultView;
+  if (!range.getBoundingClientRect || !win) return;
+  const anchors = rubies.map((ruby) => {
+    range.selectNodeContents(ruby.firstChild!);
+    const rect = range.getBoundingClientRect();
+    const vertical = win.getComputedStyle(ruby).writingMode.startsWith('vertical');
+    return { rt: ruby.querySelector('rt')!, vertical, rect };
+  });
+  for (const { rt, vertical, rect } of anchors) {
+    const left = vertical ? rect.right : rect.left + rect.width / 2;
+    const top = vertical ? rect.top + rect.height / 2 : rect.top;
+    rt.style.setProperty('left', left + 'px', 'important');
+    rt.style.setProperty('top', top + 'px', 'important');
+    rt.style.setProperty('transform', vertical ? 'translate(0, -50%)' : 'translate(-50%, -100%)', 'important');
+    const size = (vertical ? rect.height : rect.width) / Array.from(rt.textContent || ' ').length;
+    rt.style.setProperty('font-size', 'min(0.48em, ' + size + 'px)', 'important');
+  }
+}
+
 /** Wrap each occurrence as <ruby class=wl-gloss cfi-skip>word<rt cfi-inert>gloss</rt></ruby>. */
 export const applyGlosses = (
   doc: Document,

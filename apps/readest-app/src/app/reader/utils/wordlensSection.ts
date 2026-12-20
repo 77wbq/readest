@@ -9,6 +9,8 @@ import type { GlossSource, VocabularyMarks } from '@/services/wordlens/types';
 import {
   buildSectionTextModel,
   applyGlosses,
+  fitPageReadings,
+  positionReadings,
   clearGlosses,
   hasGlosses,
 } from '@/app/reader/utils/wordlensRuby';
@@ -152,7 +154,11 @@ const refreshPage = async (doc: Document, ctx: RefreshContext, generation: numbe
     return;
   }
   const shown = annotatedPage.get(doc);
-  if (ctx.pageKey && shown?.key === ctx.pageKey && shown.rubies.every((el) => el.isConnected)) return;
+  if (ctx.pageKey && shown?.key === ctx.pageKey && shown.rubies.every((el) => el.isConnected)) {
+    // Font loading can change glyph positions without changing the page CFI.
+    positionReadings(doc, shown.rubies);
+    return;
+  }
   const range = visible.cloneRange();
   const removed = retirePage(doc, range);
   const model = buildSectionTextModel(doc, true, range);
@@ -164,8 +170,9 @@ const refreshPage = async (doc: Document, ctx: RefreshContext, generation: numbe
     if (!current() || !doc.body?.contains(range.commonAncestorContainer)) return;
     const latest = buildSectionTextModel(doc, true, range);
     if (latest.text !== model.text) return;
-    const rubies = applyGlosses(doc, latest, hints);
+    const rubies = applyGlosses(doc, latest, fitPageReadings(doc, latest, hints));
     for (const ruby of rubies) ruby.setAttribute('data-furigana', '');
+    positionReadings(doc, rubies);
     annotatedPage.set(doc, { key: ctx.pageKey, rubies });
     if (rubies.length) ctx.onGlossesChanged?.();
   });

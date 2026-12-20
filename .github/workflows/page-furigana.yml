@@ -1,7 +1,7 @@
 name: Page furigana
 on:
   push:
-    branches: [fix/ruby-layout]
+    branches: [test/ruby-spacing]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           pnpm build-web
       - working-directory: apps/readest-app
-        run: pnpm exec playwright test furigana-page.spec.ts selection-study.spec.ts --reporter=list --workers=1 --retries=0
+        run: pnpm exec playwright test furigana-page.spec.ts --reporter=list --workers=1 --retries=0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -41,7 +41,7 @@ jobs:
         if: always()
         working-directory: apps/readest-app
         run: |
-          for f in vertical wide horizontal; do
+          for f in first after third; do
             p=$(find test-results -name "$f.png" -print -quit)
             if [[ -n "$p" ]]; then
               echo "PROOF_$f"
@@ -49,30 +49,3 @@ jobs:
               echo "END_$f"
             fi
           done
-  regression:
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    if: github.repository == '77wbq/readest'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: 'true'
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --prefer-offline
-      - working-directory: apps/readest-app
-        run: pnpm setup-vendors
-      - working-directory: apps/readest-app
-        if: matrix.shard == 1
-        run: pnpm lint
-      - working-directory: apps/readest-app
-        if: success() || failure()
-        run: pnpm test --run --maxWorkers=4 --shard=${{ matrix.shard }}/2

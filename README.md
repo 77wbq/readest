@@ -4,19 +4,29 @@
 
 **在日文原书里看假名，划选一句就能提问。**
 
-[**下载 Windows x64 便携版**](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64.zip)　·　[版本说明](https://github.com/77wbq/readest/releases/tag/v1.0.0)　·　[中文使用指南](https://github.com/77wbq/readest/blob/v1.0.0/READING-STUDY.zh-CN.md)　·　[增强版源码](https://github.com/77wbq/readest/tree/v1.0.0)
+[**下载 Windows x64 安装版（EXE）**](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64-Setup.exe)　·　[免安装版（ZIP）](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64.zip)　·　[安装说明](https://github.com/77wbq/readest/blob/packaging/windows-v1/WINDOWS-SETUP.md)　·　[版本说明](https://github.com/77wbq/readest/releases/tag/v1.0.0)　·　[中文使用指南](https://github.com/77wbq/readest/blob/v1.0.0/READING-STUDY.zh-CN.md)　·　[增强版源码](https://github.com/77wbq/readest/tree/v1.0.0)
 
 </div>
 
-解压后打开 `readest.exe`，导入一本日文 EPUB。在阅读页顶部点 **假名**，汉字上方就会显示平假名。点 **AI** 固定右侧对话栏，选中「学校の前で待つ。」就可以问「这里的で表示什么？」。换一段原文，写到一半的问题会保留。
+下载文件名以 **Setup.exe** 结尾的安装包，关闭正在运行的 Readest 后双击安装。完成后可从桌面或开始菜单打开 **Readest Study**。如果选择 ZIP 版，完整解压后双击 `readest.exe`。两个版本的书籍和设置不会自动迁移。
+
+导入一本日文 EPUB。在阅读页顶部点 **假名**，汉字上方就会显示平假名。点 **AI** 固定右侧对话栏，选中「学校の前で待つ。」就可以问「这里的で表示什么？」。换一段原文，写到一半的问题会保留。
 
 [![日语 EPUB 阅读界面，正文显示假名，选中的原句自动进入右侧对话栏](https://raw.githubusercontent.com/77wbq/readest/92f9a16725e45572f934ff39bfc19ed34a3f58b4/docs/study/zh-CN.png)](https://github.com/77wbq/readest/blob/v1.0.0/READING-STUDY.zh-CN.md)
 
 - **离线注音**　使用内置词典，保留原书已有的假名。适合可重排的日文 EPUB，专名和多音词可能读错。
 - **选文问答**　打开右栏的设置，选择 DeepSeek、OpenAI、OpenRouter、其他 OpenAI 兼容接口或 Ollama。云服务需要自己的 API Key。点击发送时会提交选文、问题和至多四轮历史对话。
-- **分享给朋友**　复制[公开下载页](https://github.com/77wbq/readest/releases/tag/v1.0.0)即可。请勿转发已经使用过的便携目录，以免带上书籍或个人设置。
+- **分享给朋友**　复制[公开下载页](https://github.com/77wbq/readest/releases/tag/v1.0.0)即可。请勿转发已经使用过的程序目录，以免带上书籍或个人设置。
 
-> 这是 77wbq 基于 [Readest](https://github.com/readest/readest) 0.12.26 制作的非官方分支，采用 AGPL-3.0-or-later 许可。增强版 v1.0.0 提供未签名的 Windows x64 便携包，应用内保留上游版本号。最新开发代码位于 [feat/selection-study](https://github.com/77wbq/readest/tree/feat/selection-study)。
+### 安装与卸载
+
+安装版仅为当前用户安装，目录为 `%LOCALAPPDATA%\Programs\ReadestStudy`。从 Windows「设置 → 应用 → 已安装的应用」中找到 **Readest Study** 即可卸载。卸载会保留书籍、批注和设置，包括已经保存的 API Key。如需清除密钥，请在卸载前先从应用设置里移除。
+
+### 项目署名
+
+[原版 Readest 0.12.26](https://github.com/readest/readest) 由 Bilingify LLC 及 [Readest 项目贡献者](https://github.com/readest/readest/graphs/contributors) 开发。非官方增强版由 [77wbq](https://github.com/77wbq) 维护与发布，新增选文问答、服务商预设及离线日语注音，沿用 [AGPL-3.0-or-later](LICENSE) 许可。应用内保留上游版本号。安装版和便携版均未进行数字签名。
+
+[开发分支](https://github.com/77wbq/readest/tree/feat/selection-study) · [安装器源码与构建说明](https://github.com/77wbq/readest/blob/packaging/windows-v1/WINDOWS-SETUP.md) · [安装包 SHA-256](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64-Setup.exe.sha256)
 
 ---
 

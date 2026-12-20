@@ -86,11 +86,21 @@ test('Chinese UI keeps the panel after reload, restores the switch and lays out 
   await reader.headerBar.getByRole('button', {name:'Selection chat'}).click();
   await reader.notebook.getByRole('button', {name:'Show furigana'}).click();
   await expect(reader.bookElement('#demo ruby.wl-gloss rt').first()).toHaveText('がっこう');
-  await page.evaluate(() => localStorage.setItem('i18nextLng','zh-CN'));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'language', { get: () => 'zh-CN' });
+    Object.defineProperty(navigator, 'languages', { get: () => ['zh-CN'] });
+    localStorage.setItem('i18nextLng','zh-CN');
+  });
   await page.reload();
   await reader.waitForReady();
   const panel = page.locator('.notebook-container');
-  await expect(panel.getByText('选文对话', {exact:true})).toBeVisible();
+  await expect(reader.bookElement('#demo')).toBeVisible();
+  console.log('reopened',await page.evaluate(()=>({
+    lang: navigator.language, locale:localStorage.getItem('i18nextLng'),
+    panel:document.querySelector<HTMLElement>('.notebook-container')?.innerText,
+  })));
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('button',{name:'隐藏假名'})).toBeVisible();
   await expect(reader.bookElement('#demo ruby.wl-gloss rt').first()).toHaveText('がっこう');
   await reader.selectElementText('#demo');
   await expect(panel.locator('blockquote')).toHaveText('学校の前で待つ。');

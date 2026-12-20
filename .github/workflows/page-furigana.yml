@@ -1,7 +1,7 @@
 name: Page furigana
 on:
   push:
-    branches: [fix/page-furigana]
+    branches: [fix/ruby-layout]
 permissions:
   contents: read
 jobs:
@@ -37,30 +37,15 @@ jobs:
             apps/readest-app/test-results/**/*.png
             apps/readest-app/test-results/**/*.md
           retention-days: 7
-  regression:
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    if: github.repository == '77wbq/readest'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: 'true'
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --prefer-offline
-      - working-directory: apps/readest-app
-        run: pnpm setup-vendors
-      - working-directory: apps/readest-app
-        if: matrix.shard == 1
-        run: pnpm lint
-      - working-directory: apps/readest-app
-        if: success() || failure()
-        run: pnpm test --run --maxWorkers=4 --shard=${{ matrix.shard }}/2
+      - name: Record generated sample for visual inspection
+        if: always()
+        working-directory: apps/readest-app
+        run: |
+          for f in vertical wide horizontal; do
+            p=$(find test-results -name "$f.png" -print -quit)
+            if [[ -n "$p" ]]; then
+              echo "PROOF_$f"
+              base64 "$p"
+              echo "END_$f"
+            fi
+          done

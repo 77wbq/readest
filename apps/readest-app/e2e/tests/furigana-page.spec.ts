@@ -56,7 +56,21 @@ test('long chapter only annotates the screen, including after forward and back',
   for (let i = 0; i < 4; i++) await turn('next');
   await expect(first).toHaveCount(0);
   await expect.poll(() => rubies.count()).toBeGreaterThan(0);
-  await expect.poll(() => reader.bookElement('#row75 ruby.wl-gloss').count()).toBeGreaterThan(0);
+  // Screen density depends on fonts and margins. Check the visible position, not a fixed row.
+  await expect.poll(() => reader.foliateView.evaluate((el) => {
+    const range = (el as HTMLElement & { lastLocation?: { range?: Range } }).lastLocation?.range;
+    const doc = range?.startContainer.ownerDocument;
+    const frame = doc?.defaultView?.frameElement?.getBoundingClientRect();
+    if (!doc || !frame) return false;
+    const labels = doc.querySelectorAll('p[id^="row"] ruby.wl-gloss');
+    const sample = labels[Math.floor(labels.length / 2)];
+    if (!sample || Number(sample.closest('p')?.id.slice(3)) <= 40) return false;
+    const rect = sample.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const x = frame.left + rect.left + rect.width / 2;
+    const y = frame.top + rect.top + rect.height / 2;
+    return x > box.left && x < box.right && y > box.top && y < box.bottom;
+  })).toBe(true);
   expect(await rubies.count()).toBeLessThan(500);
   for (let i = 0; i < 4; i++) await turn('prev');
   await expect(first).toHaveText('がっこう');

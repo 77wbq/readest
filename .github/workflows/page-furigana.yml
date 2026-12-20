@@ -29,18 +29,6 @@ jobs:
           pnpm build-web
       - working-directory: apps/readest-app
         run: pnpm exec playwright test furigana-page.spec.ts selection-study.spec.ts --reporter=list --workers=1 --retries=0
-      - name: Capture the generated book layouts for inspection
-        if: always()
-        working-directory: apps/readest-app
-        run: |
-          for name in vertical horizontal scrolled; do
-            path=$(find test-results -name "$name.png" | head -1)
-            if test -n "$path"; then
-              echo "PROOF_$name"
-              base64 -w 4000 "$path"
-              echo "END_$name"
-            fi
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

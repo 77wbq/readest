@@ -131,12 +131,15 @@ vi.mock('@/store/readerStore', () => {
 });
 
 vi.mock('@/store/notebookStore', () => ({
-  useNotebookStore: () => ({
-    setNotebookVisible: vi.fn(),
-    setNotebookActiveTab: vi.fn(),
-    setNotebookNewAnnotation: vi.fn(),
-    setNotebookNewHighlightIds: vi.fn(),
-  }),
+  useNotebookStore: Object.assign(
+    () => ({
+      setNotebookVisible: vi.fn(),
+      setNotebookActiveTab: vi.fn(),
+      setNotebookNewAnnotation: vi.fn(),
+      setNotebookNewHighlightIds: vi.fn(),
+    }),
+    { getState: () => ({ isNotebookVisible: false, notebookActiveTab: 'notes' }) },
+  ),
 }));
 
 vi.mock('@/store/sidebarStore', () => ({

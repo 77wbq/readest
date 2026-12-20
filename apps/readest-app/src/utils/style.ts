@@ -1312,20 +1312,22 @@ const getRubyStyles = (viewSettings: ViewSettings) => {
   :root[data-study-readings] :is(body, p, div, li, dd, blockquote) {
     line-height: ${Math.max(2.2, viewSettings.lineHeight || 0)} !important;
   }
-  /* Keep the reading in the same line fragment as its base. Absolute rt
-     coordinates drift across columns in paginated vertical Japanese. Let the
-     text engine place "over" to the right in vertical-rl and above in horizontal. */
+  /* Keep the base in the original line-breaking context. The iframe is the
+     page coordinate system, so a split inline never becomes a containing block. */
   ruby.wl-gloss[data-furigana] {
-    display: ruby !important;
-    position: static !important;
-    ruby-position: over !important;
-    ruby-align: center !important;
-    white-space: nowrap !important;
-    writing-mode: inherit !important;
+    display: contents !important;
+    white-space: inherit !important;
+  }
+  ruby.wl-gloss[data-furigana]::before {
+    content: none !important;
   }
   ruby.wl-gloss[data-furigana] > rt {
-    display: ruby-text !important;
-    position: static !important;
+    display: block !important;
+    position: fixed !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: max-content !important;
+    height: max-content !important;
     writing-mode: inherit !important;
     pointer-events: none;
     white-space: nowrap !important;

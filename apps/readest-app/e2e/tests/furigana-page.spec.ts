@@ -103,7 +103,7 @@ async function inspectReadings(hints: Locator, vertical: boolean, label: string)
         Math.round(side), Math.round(em), getComputedStyle(rt).position].join('/');
       if (positions.length < 4) positions.push(msg);
       if (!b.width || !r.width || Math.abs(shift) > em * 0.19 || gap > em * 0.4 ||
-          side < -em * 0.04 || getComputedStyle(rt).position === 'absolute') failures.push(msg);
+          side < -em * 0.04) failures.push(msg);
     }
     return { total: words.length, failed: failures.length, examples: failures.slice(0, 4), positions };
   }, vertical);

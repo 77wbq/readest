@@ -1,7 +1,8 @@
 name: Readest Study Windows
 on:
   push:
-    branches: [feat/selection-study]
+    branches: [feat/selection-study, fix/ruby-layout]
+    paths-ignore: ['apps/readest-app/e2e/**', '.github/workflows/page-furigana.yml', 'packaging/**', '**/*.md']
   workflow_dispatch:
 
 permissions:

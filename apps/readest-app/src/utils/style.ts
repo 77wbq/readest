@@ -1306,26 +1306,28 @@ const getRubyStyles = (viewSettings: ViewSettings) => {
       content: '';
     }
   }
-  /* Page-local readings must not increase the height of a previous page
-     or shift the next page when they are retired. Logical insets work in
-     vertical Japanese too. Keep native ruby and Word Lens unchanged. */
+  /* Keep the reading in the same line fragment as its base. Absolute rt
+     coordinates drift across columns in paginated vertical Japanese. Let the
+     text engine place "over" to the right in vertical-rl and above in horizontal. */
   ruby.wl-gloss[data-furigana] {
-    display: inline !important;
-    position: relative !important;
+    display: ruby !important;
+    position: static !important;
+    ruby-position: over !important;
+    ruby-align: center !important;
+    white-space: nowrap !important;
+    writing-mode: inherit !important;
   }
   ruby.wl-gloss[data-furigana] > rt {
-    position: absolute !important;
-    display: block !important;
+    display: ruby-text !important;
+    position: static !important;
+    writing-mode: inherit !important;
     pointer-events: none;
-    inset-block-end: 100%;
-    inset-inline-start: 0;
-    inline-size: 100%;
-    white-space: nowrap;
-    line-height: 1;
-    font-size: .48em;
-    letter-spacing: normal;
-    text-indent: 0;
-    text-align: center;
+    white-space: nowrap !important;
+    line-height: 1 !important;
+    font-size: 0.48em !important;
+    letter-spacing: normal !important;
+    text-indent: 0 !important;
+    text-align: center !important;
   }
   ruby.wl-gloss > rt {
     font-size: ${fontSize}em;

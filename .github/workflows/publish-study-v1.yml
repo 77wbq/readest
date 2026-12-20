@@ -18,7 +18,7 @@ jobs:
       READER_REV: 7b08a600af9a4bc9f144f86cfc3c54ce9acdcd56
       TAG: v1.0.0
       RELEASE_REV: 92f9a16725e45572f934ff39bfc19ed34a3f58b4
-      ZIP: Readest-Study-v1.0.0-Windows-x64.zip
+      BIN_ARCHIVE: Readest-Study-v1.0.0-Windows-x64.zip
       SRC: Readest-Study-v1.0.0-source.tar.gz
     steps:
       - name: Check out the tested reader and its submodules
@@ -74,9 +74,10 @@ jobs:
           非官方、未签名的个人构建。许可及第三方声明见 LICENSE 与 licenses 目录。
           中文说明见 READING-STUDY.zh-CN.md。源代码及构建方法可从上述发布页获取。
           TEXT
-          (cd package && zip -X -q -r "../$ZIP" .)
-          unzip -tq "$ZIP"
-          sha256sum "$ZIP" "$SRC" > SHA256SUMS.txt
+          (cd package && zip -X -q -r "../$BIN_ARCHIVE" .)
+          test -s "$BIN_ARCHIVE"
+          unzip -tq "$BIN_ARCHIVE"
+          sha256sum "$BIN_ARCHIVE" "$SRC" > SHA256SUMS.txt
           cat SHA256SUMS.txt
           cat > release.md <<'NOTES'
           **[下载 Windows x64 便携版（ZIP）](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64.zip)**　·　[图文使用说明](https://github.com/77wbq/readest/blob/92f9a16725e45572f934ff39bfc19ed34a3f58b4/READING-STUDY.zh-CN.md)
@@ -108,14 +109,14 @@ jobs:
           cd "$RUNNER_TEMP"
           test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[] | select(.ref=="refs/tags/v1.0.0") | .ref')"
           test -z "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name=="v1.0.0") | .id')"
-          gh release create "$TAG" --draft --target "$RELEASE_REV" --title 'Readest AI 日语阅读增强版 v1.0.0 · Windows x64' --notes-file release.md "$ZIP" "$SRC" SHA256SUMS.txt
+          gh release create "$TAG" --draft --target "$RELEASE_REV" --title 'Readest AI 日语阅读增强版 v1.0.0 · Windows x64' --notes-file release.md "$BIN_ARCHIVE" "$SRC" SHA256SUMS.txt
           gh release view "$TAG" --json isDraft,targetCommitish,assets > draft.json
           python3 - <<'PY'
           import os, json, hashlib
           draft=json.load(open('draft.json'))
           assert draft['isDraft'] and draft['targetCommitish']==os.environ['RELEASE_REV']
           assets={item['name']:item for item in draft['assets']}
-          assert set(assets)=={os.environ['ZIP'],os.environ['SRC'],'SHA256SUMS.txt'}
+          assert set(assets)=={os.environ['BIN_ARCHIVE'],os.environ['SRC'],'SHA256SUMS.txt'}
           for name,item in assets.items():
               assert item['size']==os.path.getsize(name) and item['state'].lower()=='uploaded'
               if item.get('digest'):
@@ -130,11 +131,11 @@ jobs:
           cd "$RUNNER_TEMP"
           mkdir check && cd check
           base="https://github.com/$GH_REPO/releases/download/$TAG"
-          curl -fsSL --retry 5 --retry-all-errors "$base/$ZIP" -o "$ZIP"
+          curl -fsSL --retry 5 --retry-all-errors "$base/$BIN_ARCHIVE" -o "$BIN_ARCHIVE"
           curl -fsSL --retry 5 --retry-all-errors "$base/SHA256SUMS.txt" -o SHA256SUMS.txt
           cmp ../SHA256SUMS.txt SHA256SUMS.txt
           sha256sum --check --ignore-missing SHA256SUMS.txt
-          cmp "../$ZIP" "$ZIP"
+          cmp "../$BIN_ARCHIVE" "$BIN_ARCHIVE"
           curl -fsSL --retry 3 --retry-all-errors "https://github.com/$GH_REPO/releases/tag/$TAG" -o public.html
-          grep -q "$ZIP" public.html
-          echo "Verified public release $base/$ZIP"
+          grep -q "$BIN_ARCHIVE" public.html
+          echo "Verified public release $base/$BIN_ARCHIVE"

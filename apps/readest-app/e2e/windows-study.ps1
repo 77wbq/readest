@@ -40,7 +40,17 @@ function Save-ReaderFrame([string] $label) {
 function Invoke-ReaderAction([string] $label) {
   $btn = Get-ReaderElements | Where-Object { $_.Current.Name -eq $label -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
   if (!$btn) { throw "Cannot find $label" }
-  $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  $patterns = $btn.GetSupportedPatterns().ProgrammaticName
+  Write-Output "Activating $label with $patterns"
+  if ($patterns -contains 'TogglePatternIdentifiers.Pattern') {
+    $btn.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+  } elseif ($patterns -contains 'InvokePatternIdentifiers.Pattern') {
+    $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  } else {
+    $btn.SetFocus()
+    Start-Sleep -Milliseconds 300
+    (New-Object -ComObject WScript.Shell).SendKeys('{ENTER}')
+  }
   Start-Sleep -Seconds 2
 }
 $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'readest-study-webview'
@@ -68,8 +78,16 @@ try {
   $names = (Get-ReaderElements | ForEach-Object { $_.Current.Name }) -join '|'
   Write-Output $names
   if (!$names.Contains('Hide furigana')) { throw 'No active switch' }
-  if (!$names.Contains('がっこう')) { throw 'No generated reading in the accessibility tree' }
-  Write-Output 'Verified the packaged dictionary and the Selection chat tab in the Windows reader.'
+  # Chromium omits rt elements from its accessibility tree (including the
+  # publisher's original ruby). The base words become separate text nodes.
+  if (!$names.Contains('がっこう') -and !($names.Contains('|学校|') -and $names.Contains('|待|'))) {
+    throw 'The words were not wrapped in ruby.'
+  }
+  Write-Output 'Packaged dictionary split ruby bases and the Selection chat tab opened.'
+  Invoke-ReaderAction 'Hide furigana'
+  $texts = (Get-ReaderElements | ForEach-Object { $_.Current.Name })
+  if ($texts -notcontains '学校の前で待つ。') { throw 'Did not restore plain text' }
+  Write-Output 'Plain text restored.'
 } finally {
   if (!$reader.HasExited) { $reader.Kill($true) }
 }

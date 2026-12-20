@@ -1,12 +1,16 @@
-# Readest 选文对话与日语假名
+# Readest AI 日语阅读增强版 v1.0.0
 
-本分支把两个功能集成到 Readest 阅读页。原版的「AI 助手」和整书检索仍可单独使用。
+读到「学校の前で待つ。」时，可以在正文里看「学校」的读音，也可以划选整句，在右侧问「这里的で表示什么？」。切换选文会保留已经输入的问题。
 
-## 下载试用
+**[下载 Windows x64 便携版](https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64.zip)** · [版本说明与校验文件](https://github.com/77wbq/readest/releases/tag/v1.0.0) · [对应源码](https://github.com/77wbq/readest/tree/7b08a600af9a4bc9f144f86cfc3c54ce9acdcd56)
 
-登录 GitHub 后下载 [Windows x64 便携版](https://github.com/77wbq/readest/actions/runs/50607903039/artifacts/17359706370)，解压到一个独立、可写的文件夹，再运行 `readest.exe`。这是基于 Readest 0.12.26 的未签名个人构建，请保留原版安装目录。功能已内置，无需另装插件。
+这是 77wbq 基于 [Readest 0.12.26](https://github.com/readest/readest) 制作的个人分支，增强版版本号与上游独立。发布于 2026 年 12 月 20 日。保留上游 AI 助手和整书检索。程序内仍显示 Readest 的原版本号。
 
-这次构建对应 [7b08a60](https://github.com/77wbq/readest/commit/7b08a600af9a4bc9f144f86cfc3c54ce9acdcd56)。GitHub 标注下载包到期时间为北京时间 2027 年 1 月 3 日 17 时 51 分。ZIP 校验值（SHA-256）为 `111d2fed6b34825a468bcec0b0d95f3dad7ea5b8a647fd0a0e8e7046ef073b87`。
+## 下载和打开
+
+完整解压 `Readest-Study-v1.0.0-Windows-x64.zip` 到单独、可写的文件夹，双击 `readest.exe`。请保留原版安装目录。此版本为未签名的 Windows x64 构建。分享时请转发发布页或原始 ZIP，使用过的便携目录可能包含自己的书籍、设置和 API Key。
+
+![中文界面。日文 EPUB、汉字注音与右侧选文对话](docs/study/zh-CN.png)
 
 ## 第一次使用
 
@@ -21,22 +25,34 @@
 - 假名使用跟随构建打包的 Kuromoji.js 与 IPADIC，在后台按章节分析，不上传正文。自动注音保留原书 ruby，开启期间暂时代替 Word Lens 词义提示，关掉后恢复原设置。专名、多音词和未收录词可能读错或缺注。图片、扫描 PDF 和固定版式无法自动重排注音。
 - 切换假名时如果仍在选中文字，松开选区后再查看排版。改变行高可能改变页数。
 
-## Windows x64 构建
+![Windows 实测。右侧引用只保留选中的原文](docs/study/portable-selection.png)
 
-GitHub Actions 的 **Readest Study Windows** 工作流在本分支推送时运行。通过后在该次运行的 Artifacts 下载 **Readest-Study-Windows-x64**，解压到独立文件夹再运行 readest.exe。
+## 源码与许可
+
+本版以 [AGPL-3.0-or-later](LICENSE) 发布，保留 Readest 及各依赖的原作者署名。增加选文对话、服务商预设及离线日语注音。分词器和词典的许可及权利声明见随包的 `licenses` 目录。本版不附送 AI 服务或密钥，使用第三方服务可能产生费用。
+
+[发布页](https://github.com/77wbq/readest/releases/tag/v1.0.0) 中的 `Readest-Study-v1.0.0-source.tar.gz` 包含构建所用代码及其 Git 子模块。也可以用 Git 获取该版本。
+
+```sh
+git clone --recursive --branch v1.0.0 https://github.com/77wbq/readest.git
+cd readest
+```
+
+## Windows x64 构建
 
 开发环境沿用上游的 Node 24、pnpm 和 Rust / Tauri Windows 前置依赖。运行以下命令准备资源并检查功能。
 
-```sh
-git submodule update --init --recursive
+```powershell
+git submodule update --init --recursive  # 适用于 Git 克隆
 pnpm install --frozen-lockfile
 pnpm --filter @readest/readest-app setup-vendors
 cd apps/readest-app
 pnpm test --run src/__tests__/app/reader/selection-study.test.ts src/__tests__/app/reader/wordlens-section.test.ts src/__tests__/app/reader/components/notebook/NotebookTabNavigation.design.test.tsx
 pnpm exec tsc --noEmit
-pnpm exec playwright install chromium
-pnpm build-web
-pnpm exec playwright test selection-study.spec.ts --workers=1
+# PowerShell 下构建便携版
+$env:NEXT_PUBLIC_PORTABLE_APP = 'true'
+$env:NEXT_PUBLIC_APP_PLATFORM = 'tauri'
+pnpm tauri build --target x86_64-pc-windows-msvc --no-bundle
 ```
 
 构建阶段从 [Kuromoji.js](https://github.com/takuyaa/kuromoji.js/tree/71ea8473bd119546977f22c61e4d52da28ac30a6) 取固定版本的分词器、词典及许可文件。随包的 public/vendor/kuromoji 目录含 LICENSE-2.0.txt 和 NOTICE.md。

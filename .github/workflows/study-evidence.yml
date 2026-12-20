@@ -1,0 +1,46 @@
+name: Page furigana evidence
+on:
+  push:
+    branches: [test/page-furigana]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  old-reader:
+    if: github.repository == '77wbq/readest'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/study-windows
+            apps/readest-app/e2e/fixtures
+      - name: Measure the published reader on a long Japanese chapter
+        run: |
+          New-Item -ItemType Directory -Path dist
+          $file = 'Readest-Study-v1.0.0-Windows-x64-Setup.exe'
+          Invoke-WebRequest -Uri "https://github.com/77wbq/readest/releases/download/v1.0.0/$file" -OutFile "dist/$file"
+          if ((Get-FileHash -LiteralPath "dist/$file").Hash -ne 'bac655d6b2f2b852693a4856381c80dfaa03c1aca54cb97b4d89d8452d7321c3') { throw 'Invalid installer' }
+          ./packaging/study-windows/baseline.ps1
+  preview:
+    if: github.repository == '77wbq/readest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Inspect rendering of the generated test book
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..50}; do
+            if gh run download 50620965278 --repo 77wbq/readest --name study-ui --dir images; then break; fi
+            sleep 8
+          done
+          find images -name '*.png'
+          path=$(find images -name long.png | head -1)
+          if test -n "$path"; then
+            echo DEMO_BEGIN
+            base64 -w 4000 "$path"
+            echo DEMO_END
+          fi

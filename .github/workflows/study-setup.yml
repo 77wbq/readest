@@ -1,0 +1,63 @@
+name: Readest Study Windows Setup
+on:
+  push:
+    branches: [packaging/windows-v1]
+    paths: ['packaging/study-windows/**', '.github/workflows/study-setup.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  setup:
+    if: github.repository == '77wbq/readest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/study-windows
+            apps/readest-app/src-tauri/icons
+      - name: Build the per-user installer from the verified v1.0.0 reader
+        working-directory: packaging/study-windows
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y nsis
+          curl -fLsS --retry 4 --retry-all-errors 'https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64.zip' -o reader.zip
+          echo 'b2b91b5afcfdbfcf011b5c0ef8ace3bfcef0f98d99b57844c9d87af44bdda8c3  reader.zip' | sha256sum -c -
+          unzip -q reader.zip -d payload
+          echo 'e13fc1bd88fde561a975d09bddc7e1812d09bae93dc0972a9f1d539fe1aa03cb  payload/readest.exe' | sha256sum -c -
+          cp ../../apps/readest-app/src-tauri/icons/icon.ico reader.ico
+          makensis -INPUTCHARSET UTF8 setup.nsi
+          sha256sum *.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-installer
+          path: packaging/study-windows/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+  windows:
+    needs: setup
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/study-windows
+            apps/readest-app/e2e/fixtures
+      - name: Fetch the exact setup artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} --repo 77wbq/readest --name windows-installer --dir dist
+      - name: Install twice, open the sample, check the study features, then uninstall
+        shell: pwsh
+        run: ./packaging/study-windows/test-setup.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: installed-ui
+          path: portable-*.png
+          retention-days: 7

@@ -1,0 +1,22 @@
+Readest Study 1.0.0  |  Readest AI 日语阅读增强版
+Windows x64 · 2026-12-20 · 非官方发行版
+
+原版开发者  Bilingify LLC 及 Readest 项目贡献者
+原版项目    https://github.com/readest/readest
+原版版本    0.12.26
+增强版维护与发布  77wbq
+增强版发布页  https://github.com/77wbq/readest/releases/tag/v1.0.0
+源代码与开源声明  https://github.com/77wbq/readest/tree/v1.0.0
+
+本分支新增常驻选文对话、服务商预设和离线日语假名。程序沿用原版名称及内部版本号。
+本版本不代表原项目官方发行，未使用原项目签名证书。发行包未进行数字签名。
+
+程序使用 GNU AGPL 第 3 版或后续版本，完整许可见 LICENSE。
+原项目及贡献者的权利声明见 licenses/Readest.md。
+Kuromoji.js 与 IPADIC 的许可和声明见 licenses 目录。
+本程序不提供任何担保。程序源码、子模块和构建说明可在发布页免费获取。
+
+从开始菜单打开 Readest Study，导入日文 EPUB，点击顶部“假名”或“AI”。
+发送问题前，请在右栏设置服务商，按需填写自己的 API Key。
+应用使用独立安装目录，旧便携版的书籍和设置不会自动迁移。
+卸载保留个人数据，包括可能存在的密钥。请勿分享使用过的安装目录。

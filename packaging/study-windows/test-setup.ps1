@@ -3,7 +3,7 @@ $dir = Join-Path $env:LOCALAPPDATA 'Programs\ReadestStudy'
 $app = Join-Path $dir 'readest.exe'
 $uninstaller = Join-Path $dir 'Uninstall.exe'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\77wbq.ReadestStudy'
-$setup = (Resolve-Path 'dist\Readest-Study-v1.0.1-Windows-x64-Setup.exe').Path
+$setup = (Resolve-Path 'dist\Readest-Study-v1.0.2-Windows-x64-Setup.exe').Path
 $start = Join-Path ([Environment]::GetFolderPath('Programs')) 'Readest Study.lnk'
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Readest Study.lnk'
 if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $key)) { throw 'Requires a fresh test VM' }
@@ -12,7 +12,7 @@ function Install-StudyReader {
   if ($installer.ExitCode -ne 0) { throw "Install failed: $($installer.ExitCode)" }
   if ((Get-FileHash -LiteralPath $app).Hash -ne $env:READER_SHA) { throw 'Reader changed' }
   $entry = Get-ItemProperty -LiteralPath $key
-  if ($entry.DisplayVersion -ne '1.0.1' -or $entry.Publisher -ne '77wbq' -or $entry.InstallLocation -ne $dir -or $entry.UninstallString -ne ('"' + $uninstaller + '"')) { throw 'Incorrect installation metadata' }
+  if ($entry.DisplayVersion -ne '1.0.2' -or $entry.Publisher -ne '77wbq' -or $entry.InstallLocation -ne $dir -or $entry.UninstallString -ne ('"' + $uninstaller + '"')) { throw 'Incorrect installation metadata' }
   $shell = New-Object -ComObject WScript.Shell
   foreach ($link in @($start, $desktop)) {
     if (!(Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $app) { throw "Broken shortcut: $link" }
@@ -101,7 +101,11 @@ try {
   [void][StudyWindow]::ShowWindow($reader.MainWindowHandle,3)
   $appWindow = [System.Windows.Automation.AutomationElement]::FromHandle($reader.MainWindowHandle)
   [void](Get-ReaderElements)
-  Start-Sleep -Seconds 4
+  for ($i=0;$i -lt 45;$i++) {
+    Start-Sleep -Seconds 1
+    if ((Get-ReaderElements | Where-Object { $_.Current.Name -eq 'Selection chat' })) { break }
+  }
+  Start-Sleep -Seconds 2
   Save-ReaderFrame 'opened'
   Get-ReaderElements | ForEach-Object { if ($_.Current.Name) { $_.Current.LocalizedControlType + ' ' + $_.Current.Name } } | Select-Object -First 100
   Invoke-ReaderAction 'Selection chat'
@@ -170,11 +174,11 @@ try {
 }
 Get-FileHash -LiteralPath $setup -Algorithm SHA256 | Format-List
 if ((Get-Item -LiteralPath $setup).VersionInfo.CompanyName -ne '77wbq') { throw 'Missing installer attribution' }
-$v1 = Join-Path $env:RUNNER_TEMP 'Readest-v1.0.0-Setup.exe'
-Invoke-WebRequest -Uri 'https://github.com/77wbq/readest/releases/download/v1.0.0/Readest-Study-v1.0.0-Windows-x64-Setup.exe' -OutFile $v1
-if ((Get-FileHash -LiteralPath $v1).Hash -ne 'bac655d6b2f2b852693a4856381c80dfaa03c1aca54cb97b4d89d8452d7321c3') { throw 'Invalid v1.0.0 installer' }
+$v1 = Join-Path $env:RUNNER_TEMP 'Readest-v1.0.1-Setup.exe'
+Invoke-WebRequest -Uri 'https://github.com/77wbq/readest/releases/download/v1.0.1/Readest-Study-v1.0.1-Windows-x64-Setup.exe' -OutFile $v1
+if ((Get-FileHash -LiteralPath $v1).Hash -ne '76ea89643025a1d7b6677aac0292f8a7db71c869c270e26f32b5b941c35ba23d') { throw 'Invalid v1.0.1 installer' }
 $previous = Start-Process -FilePath $v1 -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
-if ($previous.ExitCode -ne 0 -or (Get-ItemProperty -LiteralPath $key).DisplayVersion -ne '1.0.0') { throw 'Failed to install previous version' }
+if ($previous.ExitCode -ne 0 -or (Get-ItemProperty -LiteralPath $key).DisplayVersion -ne '1.0.1') { throw 'Failed to install previous version' }
 $keep = Join-Path $dir 'test-book.txt'
 Set-Content -LiteralPath $keep -Value 'my books' -NoNewline
 Install-StudyReader

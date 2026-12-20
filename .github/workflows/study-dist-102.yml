@@ -1,0 +1,162 @@
+name: Build and verify Readest Study 1.0.2
+on:
+  push:
+    branches: [release/study-v1.0.2]
+    paths: ['.github/workflows/study-dist-102.yml', 'packaging/study-windows/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    if: github.repository == '77wbq/readest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      reader_sha: ${{ steps.verify.outputs.reader_sha }}
+    env:
+      GH_REPO: 77wbq/readest
+      READER_REV: 0434d621da87cfa8cc12a2d22364b478ef6997d1
+      BIN_ARCHIVE: Readest-Study-v1.0.2-Windows-x64.zip
+      SRC: Readest-Study-v1.0.2-source.tar.gz
+      SETUP: Readest-Study-v1.0.2-Windows-x64-Setup.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+          fetch-depth: 16
+      - name: Confirm the tested reader did not change and bundle the corresponding source
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$READER_REV" HEAD -- apps/readest-app/src apps/readest-app/public apps/readest-app/src-tauri apps/readest-app/package.json packages ':(exclude)apps/readest-app/src/__tests__/**'
+          git submodule status --recursive
+          git ls-files -z --recurse-submodules | tar -czf "$RUNNER_TEMP/$SRC" --transform='flags=r;s,^,Readest-Study-v1.0.2/,' --null --no-recursion -T -
+          tar tzf "$RUNNER_TEMP/$SRC" > "$RUNNER_TEMP/list"
+          grep -q '/packages/foliate-js/' "$RUNNER_TEMP/list"
+          grep -q '/apps/readest-app/src/app/reader/components/notebook/SelectionChat.tsx' "$RUNNER_TEMP/list"
+      - name: Confirm CI checks and retrieve the Windows build
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..80}; do
+            state=$(gh run view 50628944477 --json status --jq '.status')
+            if [[ "$state" = completed ]]; then break; fi
+            sleep 25
+          done
+          test "$(gh run view 50628944477 --json headSha,conclusion --jq '[.headSha,.conclusion] | join(" ")')" = "$READER_REV success"
+          test "$(gh run view 50628944417 --json headSha,conclusion --jq '[.headSha,.conclusion] | join(" ")')" = "0434d621da87cfa8cc12a2d22364b478ef6997d1 success"
+          mkdir -p "$RUNNER_TEMP/package/licenses" "$RUNNER_TEMP/package/docs/study"
+          gh run download 50628944477 --name Readest-Study-Windows-x64 --dir "$RUNNER_TEMP/package"
+          test -s "$RUNNER_TEMP/package/readest.exe"
+          echo "reader_sha=$(sha256sum "$RUNNER_TEMP/package/readest.exe" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Include licenses, build the installer and record hashes
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y nsis
+          cp LICENSE READING-STUDY.zh-CN.md "$RUNNER_TEMP/package/"
+          cp docs/study/*.png "$RUNNER_TEMP/package/docs/study/"
+          cp README.md "$RUNNER_TEMP/package/licenses/Readest.md"
+          cp packaging/study-windows/ABOUT.txt "$RUNNER_TEMP/package/START-HERE.txt"
+          cd "$RUNNER_TEMP"
+          for n in LICENSE-2.0.txt NOTICE.md; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/takuyaa/kuromoji.js/71ea8473bd119546977f22c61e4d52da28ac30a6/$n" -o "package/licenses/Kuromoji-$n"
+            test -s "package/licenses/Kuromoji-$n"
+          done
+          (cd package && zip -X -q -r "../$BIN_ARCHIVE" .)
+          unzip -tq "$BIN_ARCHIVE"
+          cd "$GITHUB_WORKSPACE/packaging/study-windows"
+          cp ../../apps/readest-app/src-tauri/icons/icon.ico reader.ico
+          ln -s "$RUNNER_TEMP/package" payload
+          makensis -INPUTCHARSET UTF8 setup.nsi
+          mkdir "$GITHUB_WORKSPACE/dist"
+          cp "$SETUP" "$RUNNER_TEMP/$BIN_ARCHIVE" "$RUNNER_TEMP/$SRC" "$GITHUB_WORKSPACE/dist/"
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum "$SETUP" "$BIN_ARCHIVE" "$SRC" | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: study-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/study-windows
+            apps/readest-app/e2e/fixtures
+      - name: Fetch the exact setup artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} --repo 77wbq/readest --name study-dist --dir dist
+      - name: Upgrade from v1.0.1, open the sample, check the study features, then uninstall
+        shell: pwsh
+        env:
+          READER_SHA: ${{ needs.package.outputs.reader_sha }}
+        run: ./packaging/study-windows/test-setup.ps1
+      - name: Inspect installed reader
+        if: always()
+        shell: bash
+        run: |
+          for f in study selection; do
+            if [[ -f "portable-$f.png" ]]; then
+              echo "PROOF_$f"
+              base64 "portable-$f.png"
+              echo "END_$f"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: installed-ui
+          path: portable-*.png
+          retention-days: 7
+
+  vertical:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 10
+    if: github.repository == '77wbq/readest'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/study-windows
+            apps/readest-app/e2e/fixtures
+      - name: Fetch the verified portable reader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} --repo 77wbq/readest --name study-dist --dir dist
+      - name: Test vertical Japanese with the toolbar and sidebar
+        shell: pwsh
+        env:
+          READER_SHA: ${{ needs.package.outputs.reader_sha }}
+        run: |
+          Expand-Archive 'dist/Readest-Study-v1.0.2-Windows-x64.zip' reader
+          if ((Get-FileHash 'reader/readest.exe').Hash -ne $env:READER_SHA) { throw 'Reader changed' }
+          ./packaging/study-windows/test-vertical.ps1
+      - name: Inspect sample screenshots
+        if: always()
+        shell: bash
+        run: |
+          for f in opened vertical wide next; do
+            if [[ -f "portable-$f.png" ]]; then
+              echo "PROOF_$f"
+              base64 "portable-$f.png"
+              echo "END_$f"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: sample-vertical
+          path: portable-*.png
+          retention-days: 7

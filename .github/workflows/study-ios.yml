@@ -2,7 +2,6 @@ name: Study iOS
 on:
   push:
     branches: [feat/study-ios]
-    paths-ignore: ['**/*.md']
 permissions:
   contents: read
 jobs:
@@ -25,10 +24,10 @@ jobs:
         run: |
           git ls-files | grep -Ei 'ios|apple' | grep -E 'workflow|Info.plist|scripts/' | head -60
           git grep -l -E 'useStudyStore' src
-          git grep -l -E 'group.com.bilingify.readest' -- '*.swift'
-          ls node_modules/next/dist/docs/01-app/01-getting-started
+          git grep -l -E 'group.com.bilingify.readest' -- '*.swift' || true
+          find node_modules/next/dist/docs -name "*client*components*.md" -exec head -60 {} \;
           pnpm setup-vendors
-          sed -i "s/Desktop Chrome/Desktop Safari/" playwright.config.ts
+          sed -i "s/Desktop Chrome/Desktop Safari/;s/name: 'chromium'/name: 'webkit'/" playwright.config.ts
           pnpm exec playwright install --with-deps webkit
           pnpm build-web
           pnpm exec playwright test study-ios.spec.ts --reporter=list --workers=1 --retries=0

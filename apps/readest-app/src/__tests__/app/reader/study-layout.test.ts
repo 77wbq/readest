@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as study from '@/app/reader/utils/selectionStudy';
+import { usesStudySheet } from '@/app/reader/utils/selectionStudy';
 
 describe('study layout', () => {
   it.each([
@@ -13,9 +13,6 @@ describe('study layout', () => {
     [820, 1180, false, false],
     [520, 720, false, true],
   ] as const)('sheet at %i x %i with touch=%s', (width, height, touch, expected) => {
-    const useSheet = Reflect.get(study, 'usesStudySheet') as
-      | ((width: number, height: number, touch: boolean) => boolean)
-      | undefined;
-    expect(useSheet ? useSheet(width, height, touch) : width < 640).toBe(expected);
+    expect(usesStudySheet(width, height, touch)).toBe(expected);
   });
 });

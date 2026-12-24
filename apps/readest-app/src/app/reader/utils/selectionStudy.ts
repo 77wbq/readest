@@ -46,3 +46,12 @@ export function studyMessages(turns: StudyTurn[], target: string, quote: string,
   messages.push({ role: 'user', content: userText(quote, question) });
   return messages;
 }
+
+// Keep the reading surface usable on a landscape phone and in iPad Split View.
+export function usesStudySheet(width: number, height: number, touch: boolean) {
+  return width < 640 || (touch && (width < 960 || height > width));
+}
+
+export function studySheetForWindow(ios: boolean) {
+  return usesStudySheet(window.innerWidth, window.innerHeight, ios || navigator.maxTouchPoints > 0);
+}

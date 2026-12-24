@@ -27,6 +27,7 @@ import { getHeaderTriggerHeight, getHorizontalInsetStyle } from '@/utils/insets'
 import { getBookDataAttributes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { getDirFromUILanguage } from '@/utils/rtl';
+import { studySheetForWindow } from '../utils/selectionStudy';
 import { isForcedMobileLayout } from '../utils/mobileLayout';
 import { HighlighterIcon } from '@/components/HighlighterIcon';
 import Button from '@/components/Button';
@@ -187,12 +188,14 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
       sidebar.sideBarBookKey === bookKey;
     sidebar.setSideBarBookKey(bookKey);
     panel.setNotebookActiveTab('study');
-    panel.setNotebookPin(!close);
+    const pin = !close && !studySheetForWindow(!!appService?.isIOSApp);
+    panel.setNotebookPin(pin);
+    if (isMobile) setHoveredBookKey('');
     panel.setNotebookVisible(!close);
     void saveSysSettings(envConfig, 'globalReadSettings', {
       ...settings.globalReadSettings,
       notebookActiveTab: 'study',
-      isNotebookPinned: !close,
+      isNotebookPinned: pin,
     });
   };
   const triggerHeight = viewSettings ? getHeaderTriggerHeight(gridInsets.top, viewSettings) : 0;
@@ -399,8 +402,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
         </div>
 
-        <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-[350px]:gap-x-2'>
-          {!isMobile && headerWidth >= 560 && (
+        <div className='header-tools-end bg-base-100 z-20 ms-auto flex h-full min-w-max items-center gap-x-4 ps-2 max-sm:gap-x-2 max-[350px]:gap-x-1'>
+          {(isMobile || headerWidth >= 560 || navigator.maxTouchPoints > 0) && (
             <div className='exclude-title-bar-mousedown flex items-center gap-1'>
               {bookData?.bookDoc && !bookData.isFixedLayout && (
                 <button
@@ -409,10 +412,11 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                     viewSettings?.showFurigana && 'bg-base-300 ring-base-content/30 ring-1')}
                   aria-pressed={!!viewSettings?.showFurigana}
                   title={_('Japanese furigana')}
+                  aria-label={_('Japanese furigana')}
                   onClick={() => void saveViewSettings(envConfig, bookKey, 'showFurigana',
                     !viewSettings?.showFurigana, true, false)}
                 >
-                  {_('Furigana')}
+                  {isMobile || headerWidth < 560 ? 'あ' : _('Furigana')}
                 </button>
               )}
               <button
@@ -422,7 +426,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 title={_('Selection chat')}
                 aria-label={_('Selection chat')}
               >
-                <PiChatsCircle size={iconSize18} /> AI
+                {!isMobile && headerWidth >= 560 && <PiChatsCircle size={iconSize18} />} AI
               </button>
             </div>
           )}

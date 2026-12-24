@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { PiChatsCircle } from 'react-icons/pi';
 import { RiDeleteBinLine } from 'react-icons/ri';
 
 import * as CFI from 'foliate-js/epubcfi.js';
@@ -19,7 +20,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useReaderStore } from '@/store/readerStore';
-import { useStudyStore } from '../../utils/selectionStudy';
+import { studySheetForWindow, useStudyStore } from '../../utils/selectionStudy';
 import { useNotebookStore } from '@/store/notebookStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useDictionaryDockStore } from '@/store/dictionaryDockStore';
@@ -496,9 +497,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const highlightOptionsAvailable = shouldShowHighlightOptions(toolbarToolTypes, selection ?? null);
   const showsNotes = annotationNotes.length > 0 || !!noteEditorTarget;
   // The tools that don't fit wrap onto more rows (#8013).
+  const showStudyAction = !!selection?.text.trim() && !selection.annotated && !showsNotes &&
+    (appService?.isIOSApp || navigator.maxTouchPoints > 0);
   const toolbarGrid = showsNotes
     ? { rows: 1, columns: 0 }
-    : getToolbarGrid(toolbarToolTypes.length, annotPopupMaxWidth);
+    : getToolbarGrid(toolbarToolTypes.length + (showStudyAction ? 1 : 0), annotPopupMaxWidth);
   // One row gives each separator a slot of its own; wrapped rows draw it on
   // the grid line between two tools.
   const toolbarSeparatorsWidth =
@@ -3139,6 +3142,23 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       return button && { ...button, separatorBefore: toolbarGroupStarts.has(type) };
     })
     .filter((button): button is NonNullable<typeof button> => button !== null);
+
+  if (showStudyAction && selection) {
+    toolButtons.unshift({
+      tooltipText: _('Selection chat'),
+      Icon: PiChatsCircle,
+      separatorBefore: false,
+      onClick: () => {
+        useStudyStore.getState().patch(bookKey, { quote: selection.text.trim() });
+        handleDismissPopupAndSelection();
+        useSidebarStore.getState().setSideBarBookKey(bookKey);
+        const notebook = useNotebookStore.getState();
+        notebook.setNotebookActiveTab('study');
+        notebook.setNotebookPin(!studySheetForWindow(!!appService?.isIOSApp));
+        notebook.setNotebookVisible(true);
+      },
+    });
+  }
 
   // The lookup popups never deselect (handleDictionary / handleTranslation /
   // handleProofread only flip popup flags), so a genuine selection is still

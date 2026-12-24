@@ -16,6 +16,7 @@ const NotebookHeader: React.FC<{
   activeTab: NotebookTab;
   isPinned: boolean;
   isFullScreenMobile?: boolean;
+  studySheet?: boolean;
   handleClose: () => void;
   handleTogglePin: () => void;
 }> = ({
@@ -23,6 +24,7 @@ const NotebookHeader: React.FC<{
   activeTab,
   isPinned,
   isFullScreenMobile = false,
+  studySheet = false,
   handleClose,
   handleTogglePin,
 }) => {
@@ -64,7 +66,7 @@ const NotebookHeader: React.FC<{
           onClick={handleClose}
           className={clsx(
             'btn btn-ghost btn-circle flex h-11 min-h-11 w-11 hover:bg-transparent',
-            !isFullScreenMobile && 'sm:hidden',
+            !studySheet && !isFullScreenMobile && 'sm:hidden',
           )}
         >
           <MdArrowBackIosNew className={uiRtl ? 'rotate-180' : undefined} />
@@ -73,7 +75,8 @@ const NotebookHeader: React.FC<{
           title={isPinned ? _('Unpin Notebook') : _('Pin Notebook')}
           onClick={handleTogglePin}
           className={clsx(
-            'btn btn-ghost btn-circle hidden h-6 min-h-6 w-6 sm:flex',
+            'btn btn-ghost btn-circle hidden h-6 min-h-6 w-6',
+            !studySheet && 'sm:flex',
             isPinned ? 'bg-base-300' : 'bg-base-300/65',
             'eink:bg-transparent',
           )}

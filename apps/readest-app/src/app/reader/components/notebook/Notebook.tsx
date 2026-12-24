@@ -27,6 +27,8 @@ import {
   flushNotebookDocument,
   useNotebookDocumentCoordinator,
 } from '../../hooks/useNotebookDocumentCoordinator';
+import { useStudyPanel } from '../../hooks/useStudyPanel';
+import { studySheetForWindow } from '../../utils/selectionStudy';
 import AIAssistant from './AIAssistant';
 import DictionaryView from './DictionaryView';
 import NotebookHeader from './Header';
@@ -88,6 +90,12 @@ const Notebook: React.FC = () => {
     handleVerticalDragStart,
   } = useSwipeToDismiss(hideNotebook, (data) => setIsFullHeightInMobile(data.clientY < 44));
 
+  const studying = notebookActiveTab === 'study' && isNotebookVisible;
+  const study = useStudyPanel(studying, !!appService?.isIOSApp, hideNotebook);
+  const sheet = study.sheet;
+  const mobilePanel = isMobile || sheet;
+  const pinnedPanel = isNotebookPinned && !sheet;
+
   const handleHideNotebookShortcut = useCallback(() => {
     if (!isNotebookVisible || isNotebookPinned) return false;
     hideNotebook();
@@ -118,7 +126,9 @@ const Notebook: React.FC = () => {
   useEffect(() => {
     setNotebookWidth(settings.globalReadSettings.notebookWidth);
     // As the sidebar does, a phone opens the book without the pinned panel over it.
-    const pinned = !isMobile && settings.globalReadSettings.isNotebookPinned;
+    const saved = settings.globalReadSettings;
+    const pinned = !isMobile && saved.isNotebookPinned &&
+      !(saved.notebookActiveTab === 'study' && studySheetForWindow(!!appService?.isIOSApp));
     setNotebookPin(pinned);
     setNotebookVisible(pinned);
     if (settings.globalReadSettings.notebookActiveTab) {
@@ -173,7 +183,7 @@ const Notebook: React.FC = () => {
   };
 
   const handleTabChange = (tab: NotebookTab) => {
-    const pinStudy = tab === 'study' && !isMobile;
+    const pinStudy = tab === 'study' && !studySheetForWindow(!!appService?.isIOSApp);
     if (pinStudy) setNotebookPin(true);
     setNotebookActiveTab(tab);
     saveSysSettings(envConfig, 'globalReadSettings', {
@@ -237,7 +247,7 @@ const Notebook: React.FC = () => {
 
   return isNotebookVisible ? (
     <>
-      {!isNotebookPinned && (
+      {!pinnedPanel && (
         <Overlay
           className={clsx('z-[45]', viewSettings?.isEink ? '' : 'bg-black/50 sm:bg-black/20')}
           onDismiss={hideNotebook}
@@ -245,16 +255,18 @@ const Notebook: React.FC = () => {
       )}
       <div
         ref={notebookRef}
+        data-study-layout={studying ? (sheet ? 'sheet' : 'side') : undefined}
         className={clsx(
           'notebook-container flex min-w-60 select-none flex-col',
           uiRtl ? 'left-0' : 'right-0',
-          'full-height font-sans text-base font-normal transition-[padding-top] duration-300 sm:text-sm',
+          sheet ? 'rounded-t-2xl overflow-hidden' : 'full-height',
+          'font-sans text-base font-normal transition-[padding-top] duration-300 sm:text-sm',
           viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200',
           appService?.hasRoundedWindow &&
             (uiRtl
               ? 'rounded-window-top-left rounded-window-bottom-left'
               : 'rounded-window-top-right rounded-window-bottom-right'),
-          isNotebookPinned ? 'z-20' : 'z-[45] shadow-2xl',
+          pinnedPanel ? 'z-20' : 'z-[45] shadow-2xl',
           // Physical edge: the rule faces the page whatever the book's `dir`.
           viewSettings?.isEink && clsx('border-base-content', uiRtl ? 'border-r' : 'border-l'),
         )}
@@ -262,12 +274,14 @@ const Notebook: React.FC = () => {
         aria-label={_('Notebook')}
         dir={panelDir}
         style={{
-          width: isMobile ? '100%' : notebookWidth,
-          maxWidth: isMobile ? '100%' : `${MAX_NOTEBOOK_WIDTH * 100}%`,
-          position: isMobile ? 'fixed' : isNotebookPinned ? 'relative' : 'absolute',
+          width: mobilePanel ? '100%' : notebookWidth,
+          maxWidth: mobilePanel ? '100%' : `${MAX_NOTEBOOK_WIDTH * 100}%`,
+          position: mobilePanel ? 'fixed' : pinnedPanel ? 'relative' : 'absolute',
+          ...(sheet && { top: study.top, height: study.height }),
+          paddingBottom: Math.max(0, study.bottom),
           paddingTop: `${getPanelTopInset({
-            isMobile,
-            isFullHeightInMobile,
+            isMobile: mobilePanel,
+            isFullHeightInMobile: sheet ? study.top < 44 : isFullHeightInMobile,
             systemUIVisible,
             statusBarHeight,
             safeAreaInsets,
@@ -277,7 +291,7 @@ const Notebook: React.FC = () => {
           ...getPanelHorizontalInsetStyle(
             safeAreaInsets,
             isIPhoneDuo,
-            isMobile,
+            mobilePanel,
             uiRtl ? 'left' : 'right',
           ),
         }}
@@ -294,7 +308,7 @@ const Notebook: React.FC = () => {
           className={clsx(
             'drag-bar absolute top-0 h-full w-0.5 cursor-col-resize bg-transparent p-2',
             uiRtl ? '-right-2' : '-left-2',
-            isMobile && 'hidden',
+            mobilePanel && 'hidden',
           )}
           role='slider'
           tabIndex={0}
@@ -306,16 +320,17 @@ const Notebook: React.FC = () => {
           onKeyDown={handleDragKeyDown}
         />
         <div className='shrink-0'>
-          {isMobile && (
+          {mobilePanel && (
             <div
               role='slider'
               tabIndex={0}
               aria-label={_('Resize Notebook')}
               aria-orientation='vertical'
-              aria-valuenow={notebookHeight.current}
-              className='drag-handle flex h-6 max-h-6 min-h-6 w-full cursor-row-resize items-center justify-center'
-              onMouseDown={handleVerticalDragStart}
-              onTouchStart={handleVerticalDragStart}
+              aria-valuenow={sheet ? Math.round(study.height / window.innerHeight * 100) : notebookHeight.current}
+              onKeyDown={sheet ? study.handleDragKeyDown : undefined}
+              className='drag-handle flex touch-none h-6 max-h-6 min-h-6 w-full cursor-row-resize items-center justify-center'
+              onMouseDown={sheet ? study.handleDragStart : handleVerticalDragStart}
+              onTouchStart={sheet ? study.handleDragStart : handleVerticalDragStart}
             >
               <div className='bg-base-content/50 h-1 w-10 rounded-full' />
             </div>
@@ -323,7 +338,8 @@ const Notebook: React.FC = () => {
           <NotebookHeader
             bookKey={sideBarBookKey}
             activeTab={notebookActiveTab}
-            isPinned={isNotebookPinned}
+            isPinned={pinnedPanel}
+            studySheet={sheet}
             isFullScreenMobile={isMobile && isFullHeightInMobile}
             handleClose={hideNotebook}
             handleTogglePin={handleTogglePin}
@@ -349,7 +365,7 @@ const Notebook: React.FC = () => {
         )}
         <div
           className='shrink-0'
-          style={{ paddingBottom: `${(safeAreaInsets?.bottom || 0) / 2}px` }}
+          style={{ paddingBottom: `${(safeAreaInsets?.bottom || 0) / (sheet ? 1 : 2)}px` }}
         >
           <NotebookTabNavigation activeTab={notebookActiveTab} onTabChange={handleTabChange} />
         </div>

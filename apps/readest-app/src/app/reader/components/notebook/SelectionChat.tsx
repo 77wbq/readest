@@ -14,7 +14,8 @@ import { saveViewSettings } from '@/helpers/settings';
 
 export default function SelectionChat({ bookKey }: { bookKey: string }) {
   const _ = useTranslation();
-  const { envConfig } = useEnv();
+  const { envConfig, appService } = useEnv();
+  const touch = appService?.isIOSApp || navigator.maxTouchPoints > 0;
   const book = useBookData(bookKey);
   const furigana = useReaderStore((s) => !!s.getViewSettings(bookKey)?.showFurigana);
   const { settings, setSettingsDialogBookKey, setActiveSettingsItemId, setSettingsDialogOpen } =
@@ -145,7 +146,8 @@ export default function SelectionChat({ bookKey }: { bookKey: string }) {
         ))}
         {failed && <p role='alert' className='text-error'>{_('No reply. Check the API address, key and model, then retry.')}</p>}
       </div>
-      <div className='flex max-h-[65%] min-h-0 flex-col gap-2 overflow-y-auto'>
+      <div className='flex max-h-[65%] min-h-0 flex-col gap-2 overflow-y-auto'
+        style={touch ? { maxHeight: '85%' } : undefined}>
         {quote && (
           <div className='bg-base-100 eink-bordered flex shrink-0 items-start gap-1 rounded-lg p-2'>
             <blockquote dir='auto' className='max-h-28 min-w-0 flex-1 select-text overflow-y-auto border-s-2 border-indigo-400 ps-2 leading-6 break-words whitespace-pre-wrap'>
@@ -166,10 +168,11 @@ export default function SelectionChat({ bookKey }: { bookKey: string }) {
             ))}
           </div>
         )}
-        <div className='bg-base-100 border-base-300 eink-bordered rounded-xl border p-2'>
+        <div className='bg-base-100 border-base-300 eink-bordered shrink-0 rounded-xl border p-2'>
           <textarea
             ref={input}
-            rows={3}
+            rows={touch ? 2 : 3}
+            style={touch ? { fontSize: 16 } : undefined}
             aria-label={_('Ask about this passage')}
             placeholder={_('Ask about this passage')}
             value={draft}

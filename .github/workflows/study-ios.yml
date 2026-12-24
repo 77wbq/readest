@@ -1,0 +1,42 @@
+name: Study iOS
+on:
+  push:
+    branches: [feat/study-ios]
+    paths-ignore: ['**/*.md']
+permissions:
+  contents: read
+jobs:
+  touch:
+    if: github.repository == '77wbq/readest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: 'true'
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - working-directory: apps/readest-app
+        run: |
+          git ls-files | grep -Ei 'ios|apple' | grep -E 'workflow|Info.plist|scripts/' | head -60
+          git grep -l -E 'useStudyStore' src
+          git grep -l -E 'group.com.bilingify.readest' -- '*.swift'
+          ls node_modules/next/dist/docs/01-app/01-getting-started
+          pnpm setup-vendors
+          sed -i "s/Desktop Chrome/Desktop Safari/" playwright.config.ts
+          pnpm exec playwright install --with-deps webkit
+          pnpm build-web
+          pnpm exec playwright test study-ios.spec.ts --reporter=list --workers=1 --retries=0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: touch-samples
+          path: |
+            apps/readest-app/test-results/**/*.png
+            apps/readest-app/test-results/**/*.md
+          retention-days: 5

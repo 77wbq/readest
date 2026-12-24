@@ -1,12 +1,12 @@
 name: Page furigana
 on:
   push:
-    branches: [fix/ruby-layout]
+    branches: [fix/ruby-layout, feat/study-ios]
 permissions:
   contents: read
 jobs:
   study:
-    if: github.repository == '77wbq/readest'
+    if: github.repository == '77wbq/readest' && github.ref_name == 'fix/ruby-layout'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

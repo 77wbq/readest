@@ -1,0 +1,127 @@
+name: Study iOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  touch:
+    if: github.repository == '77wbq/readest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # Pinned iOS source only. The default branch stays on the Windows release.
+          ref: 6909a5f382fa9df4b0a9c76616264268893ec5be
+          submodules: 'true'
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - working-directory: apps/readest-app
+        run: |
+          pnpm setup-vendors
+          pnpm test --run src/__tests__/app/reader/study-layout.test.ts src/__tests__/app/reader/selection-study.test.ts src/__tests__/app/reader/furigana-page.test.ts
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          sed -i "s/Desktop Chrome/Desktop Safari/;s/name: 'chromium'/name: 'webkit'/" playwright.config.ts
+          pnpm exec playwright install --with-deps webkit
+          pnpm build-web
+          pnpm exec playwright test study-ios.spec.ts --reporter=list --workers=1 --retries=0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: touch-samples
+          path: |
+            apps/readest-app/test-results/**/*.png
+            apps/readest-app/test-results/**/*.md
+          retention-days: 5
+  types:
+    if: github.repository == '77wbq/readest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 6909a5f382fa9df4b0a9c76616264268893ec5be
+          submodules: 'true'
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - working-directory: apps/readest-app
+        run: |
+          pnpm setup-vendors
+          pnpm lint
+  simulator:
+    if: github.repository == '77wbq/readest'
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      NEXT_PUBLIC_APP_PLATFORM: tauri
+      STUDY_DISPOSABLE_BUILD: '1'
+      NODE_OPTIONS: --max-old-space-size=6144
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # Pinned iOS source only. The default branch stays on the Windows release.
+          ref: 6909a5f382fa9df4b0a9c76616264268893ec5be
+          submodules: recursive
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios-sim,aarch64-apple-ios
+      - name: Prepare an independent simulator target
+        working-directory: apps/readest-app
+        run: |
+          command -v xcodegen || brew install xcodegen
+          pnpm setup-vendors
+          node scripts/study-ios.mjs
+      - name: Compile the app for Apple Silicon simulators
+        working-directory: apps/readest-app
+        run: pnpm tauri ios build --target aarch64-sim --debug
+      - name: Check installation and launch on both device families
+        working-directory: apps/readest-app
+        run: |
+          set -euo pipefail
+          app=$(find src-tauri/gen/apple/build -type d -name 'Readest*.app' -print -quit)
+          test -d "$app"
+          id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          test "$id" = io.github.77wbq.studyreader
+          for model in iPhone iPad; do
+            udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          data=json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for k in reversed(data) if ".iOS-" in k for d in data[k] if d["name"].startswith(sys.argv[1])))' "$model")
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$app"
+            result=$(xcrun simctl launch "$udid" "$id")
+            echo "$model $result"
+            sleep 12
+            xcrun simctl io "$udid" screenshot "$model.png"
+            xcrun simctl spawn "$udid" launchctl list | grep -F "$id" | grep -E '^[0-9]+[[:space:]]'
+            xcrun simctl shutdown "$udid"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: simulator-launch
+          path: |
+            apps/readest-app/iPhone.png
+            apps/readest-app/iPad.png
+          retention-days: 5

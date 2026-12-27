@@ -33,7 +33,7 @@ for (const width of [390, 820, 1194]) {
           (el.dataset['studyLayout'] === 'sheet' ? box.top > 30 : box.width <= innerWidth / 2);
       })).toBe(true);
     };
-    await layout(width < 1000 ? 'sheet' : 'side');
+    await layout(width < 960 ? 'sheet' : 'side');
     const input = panel.locator('textarea');
     await input.fill('助詞の意味は？');
     await page.screenshot({ path: info.outputPath('study-' + width + '.png') });
@@ -48,3 +48,17 @@ for (const width of [390, 820, 1194]) {
     await expect(panel.locator('blockquote')).toHaveText('学校の前で待つ。');
   });
 }
+
+test('open chat from a selection on a phone', async ({ page, openBook }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const file = info.outputPath('touch.epub');
+  await writeFile(file, sample);
+  const reader = await openBook(file);
+  await reader.selectElementText('#demo');
+  await reader.annotationPopup.getByRole('button', { name: 'Selection chat' }).tap();
+  await expect(reader.notebook).toHaveAttribute('data-study-layout', 'sheet');
+  await expect(reader.notebook.locator('blockquote')).toHaveText('学校の前で待つ。');
+  await expect(reader.notebook.locator('textarea')).toHaveValue('');
+  await reader.notebook.getByRole('button', { name: 'Close', exact: true }).tap();
+  await expect(reader.notebook).toBeHidden();
+});
